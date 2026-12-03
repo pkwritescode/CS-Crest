@@ -1,0 +1,8 @@
+openapi: 3.1.0
+info:
+  title: CS Crest API
+  version: 1.0.0
+  description: Institutional Student Portfolio, On-Duty (OD), and Faculty Verification API
+servers:
+  - url: /api/v1
+paths: {}

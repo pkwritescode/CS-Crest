@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <path d="M32 6L10 14V30C10 44.5 19.4 55.8 32 60C44.6 55.8 54 44.5 54 30V14L32 6Z" fill="#13294B" stroke="#13294B" stroke-width="2"/>
+  <path d="M32 10V56C21.5 52.2 14 42.5 14 30V16.8L32 10Z" fill="#1E3A8A"/>
+  <text x="20" y="34" fill="#FFFFFF" font-family="sans-serif" font-size="14" font-weight="bold">C</text>
+  <text x="36" y="34" fill="#FFFFFF" font-family="sans-serif" font-size="14" font-weight="bold">S</text>
+</svg>
