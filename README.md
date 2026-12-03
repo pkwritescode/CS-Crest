@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./cs-crest/frontend/public/crest-logo.svg" alt="CS Crest Logo" width="84" />
+<img src="./cs-crest/frontend/public/cs-logo.png" alt="CS Crest Logo" width="110" />
 
 # CS Crest
 
