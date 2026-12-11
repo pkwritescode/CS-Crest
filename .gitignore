@@ -33,3 +33,7 @@ build/
 uploads/
 *.sqlite3
 *.db
+
+# Local staged code & source archives (never push to Git)
+.staging/
+C.zip
