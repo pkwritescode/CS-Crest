@@ -16,7 +16,7 @@
 | Day | Target Date | Component Focus | Status | Commit | GitHub Project Item |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Day 7** | 2026-12-08 | Project Config & PostgreSQL Schema | Done | — | — |
-| **Day 8** | 2026-12-09 | Audit Triggers, Storage & Design System | Pending | — | — |
+| **Day 8** | 2026-12-09 | Audit Triggers, Storage & Design System | Done | — | — |
 | **Day 9** | 2026-12-10 | Auth Middleware, RBAC & Login Page | Pending | — | — |
 | **Day 10** | 2026-12-11 | App Shell & Express Server Entrypoint | Pending | — | — |
 | **Day 11** | 2026-12-12 | Governance Rules & Overlap Detection | Pending | — | — |
