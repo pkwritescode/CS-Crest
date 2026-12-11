@@ -18,7 +18,7 @@
 | **Day 7** | 2026-12-08 | Project Config & PostgreSQL Schema | Done | — | — |
 | **Day 8** | 2026-12-09 | Audit Triggers, Storage & Design System | Done | — | — |
 | **Day 9** | 2026-12-10 | Auth Middleware, RBAC & Login Page | Done | — | — |
-| **Day 10** | 2026-12-11 | App Shell & Express Server Entrypoint | Pending | — | — |
+| **Day 10** | 2026-12-11 | App Shell & Express Server Entrypoint | Done | — | — |
 | **Day 11** | 2026-12-12 | Governance Rules & Overlap Detection | Pending | — | — |
 | **Day 12** | 2026-12-13 | On-Duty Pipeline UI & Post-Event Scheduler | Pending | — | — |
 | **Day 13** | 2026-12-14 | REST API v1 Router & Student Directory | Pending | — | — |
