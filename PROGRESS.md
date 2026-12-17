@@ -21,7 +21,7 @@
 | **Day 10** | 2026-12-11 | App Shell & Express Server Entrypoint | Done | `589fce3` | Pending board sync |
 | **Day 11** | 2026-12-12 | Governance Rules & Overlap Detection | Done | — | — |
 | **Day 12** | 2026-12-13 | On-Duty Pipeline UI & Post-Event Scheduler | Done | — | — |
-| **Day 13** | 2026-12-14 | REST API v1 Router & Student Directory | Pending | — | — |
+| **Day 13** | 2026-12-14 | REST API v1 Router & Student Directory | Done | — | — |
 | **Day 14** | 2026-12-15 | External Achievement Submission & STEM Media | Pending | — | — |
 | **Day 15** | 2026-12-16 | Faculty Verification Queue & Category Media | Pending | — | — |
 | **Day 16** | 2026-12-17 | Student Portfolio Showcase & Scholar Portraits | Pending | — | — |
