@@ -25,5 +25,5 @@
 | **Day 14** | 2026-12-15 | External Achievement Submission & STEM Media | Done | — | — |
 | **Day 15** | 2026-12-16 | Faculty Verification Queue & Category Media | Done | — | — |
 | **Day 16** | 2026-12-17 | Student Portfolio Showcase & Scholar Portraits | Done | — | — |
-| **Day 17** | 2026-12-18 | Formal PDF Transcript Export & Portfolio Themes | Pending | — | — |
+| **Day 17** | 2026-12-18 | Formal PDF Transcript Export & Portfolio Themes | Done | — | — |
 | **Day 18** | 2026-12-19 | Admin Governance Console, App Routes & QA Tests | Pending | — | — |
