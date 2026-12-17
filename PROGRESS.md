@@ -15,11 +15,11 @@
 
 | Day | Target Date | Component Focus | Status | Commit | GitHub Project Item |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Day 7** | 2026-12-08 | Project Config & PostgreSQL Schema | Done | — | — |
-| **Day 8** | 2026-12-09 | Audit Triggers, Storage & Design System | Done | — | — |
-| **Day 9** | 2026-12-10 | Auth Middleware, RBAC & Login Page | Done | — | — |
-| **Day 10** | 2026-12-11 | App Shell & Express Server Entrypoint | Done | — | — |
-| **Day 11** | 2026-12-12 | Governance Rules & Overlap Detection | Pending | — | — |
+| **Day 7** | 2026-12-08 | Project Config & PostgreSQL Schema | Done | `9763338` | Pending board sync |
+| **Day 8** | 2026-12-09 | Audit Triggers, Storage & Design System | Done | `99bd91e` | Pending board sync |
+| **Day 9** | 2026-12-10 | Auth Middleware, RBAC & Login Page | Done | `0daa0f6` | Pending board sync |
+| **Day 10** | 2026-12-11 | App Shell & Express Server Entrypoint | Done | `589fce3` | Pending board sync |
+| **Day 11** | 2026-12-12 | Governance Rules & Overlap Detection | Done | — | — |
 | **Day 12** | 2026-12-13 | On-Duty Pipeline UI & Post-Event Scheduler | Pending | — | — |
 | **Day 13** | 2026-12-14 | REST API v1 Router & Student Directory | Pending | — | — |
 | **Day 14** | 2026-12-15 | External Achievement Submission & STEM Media | Pending | — | — |
