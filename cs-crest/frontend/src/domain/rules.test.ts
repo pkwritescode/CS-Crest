@@ -90,7 +90,7 @@ test('RULE-ACC-02 & RULE-ACC-03: canVerifySubmission blocks students and self-ve
   assert.equal(validTeacher.allowed, true);
 });
 
-test('RULE-EXT-01 & XSS protection: sanitizeExternalUrl and validateExternalSubmission enforce proof and safe schemes', () => {
+test('RULE-EXT-01 & XSS protection: sanitizeExternalUrl blocks unsafe schemes while evidence is optional', () => {
   const jsUrl = sanitizeExternalUrl('javascript:alert(1)');
   assert.equal(jsUrl.valid, false);
 
@@ -101,7 +101,7 @@ test('RULE-EXT-01 & XSS protection: sanitizeExternalUrl and validateExternalSubm
   assert.equal(okUrl.valid, true);
   assert.equal(okUrl.normalized, 'https://olympiad.org/results/2026');
 
-  const missingEvidence = validateExternalSubmission({
+  const withoutEvidence = validateExternalSubmission({
     title: 'Math Olympiad',
     organizingBody: 'National Math Society',
     achievementDate: '2026-10-01',
@@ -111,7 +111,19 @@ test('RULE-EXT-01 & XSS protection: sanitizeExternalUrl and validateExternalSubm
     hasEvidenceFile: false,
     evidenceExternalUrl: '',
   });
-  assert.equal(missingEvidence.valid, false);
+  assert.equal(withoutEvidence.valid, true);
+
+  const withUnsafeUrl = validateExternalSubmission({
+    title: 'Math Olympiad',
+    organizingBody: 'National Math Society',
+    achievementDate: '2026-10-01',
+    achievementLevel: 'NATIONAL',
+    awardPosition: 'Gold Medal',
+    categoryId: 'cat-1',
+    hasEvidenceFile: false,
+    evidenceExternalUrl: 'javascript:alert(1)',
+  });
+  assert.equal(withUnsafeUrl.valid, false);
 
   const withUrl = validateExternalSubmission({
     title: 'Math Olympiad',

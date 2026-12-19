@@ -48,6 +48,7 @@ export interface AuthUser {
   role: UserRole;
   avatarUrl: string | null;
   portfolioTheme: string;
+  canReviewQueue: boolean;
   mfaEnabled: boolean;
   studentProfile?: {
     rollNumber: string;
@@ -101,6 +102,8 @@ export interface StudentPortfolioHeader {
   schoolOdCount: number;
   externalVerifiedCount: number;
   pendingCount?: number;
+  shareToken?: string | null;
+  shareEnabled?: boolean;
 }
 
 export interface PortfolioEntryItem {
@@ -125,6 +128,42 @@ export interface PortfolioEntryItem {
   verificationTimestamp: string;
   isRevoked: boolean;
   revokedReason: string | null;
+  galleryUrls: string[];
+}
+
+export interface PublicPortfolioPayload {
+  header: {
+    fullName: string;
+    rollNumber: string;
+    grade: string;
+    section: string;
+    house: string | null;
+    academicFocus: string | null;
+    portraitUrl: string | null;
+    portfolioBio: string | null;
+    portfolioTheme: string;
+    enrollmentYear: number;
+    verifiedCount: number;
+    schoolOdCount: number;
+    externalVerifiedCount: number;
+  };
+  entries: Array<{
+    id: string;
+    academicYearLabel: string;
+    categoryId: string;
+    categoryName: string;
+    categorySlug: string;
+    categoryAccent: string;
+    sourceType: PortfolioSourceType;
+    title: string;
+    achievementLevel: AchievementLevel;
+    outcomeSummary: string | null;
+    eventDate: string;
+    verifierName: string;
+    provenanceLabel: string;
+    verificationTimestamp: string;
+    galleryUrls: string[];
+  }>;
 }
 
 export interface ExternalSubmissionItem {

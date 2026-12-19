@@ -15,6 +15,7 @@ export interface SandboxPersona {
   fullName: string;
   email: string;
   role: UserRole;
+  canReviewQueue?: boolean;
   institutionalId: string;
 }
 
@@ -23,6 +24,7 @@ export interface FacultyMember {
   fullName: string;
   email: string;
   role: UserRole;
+  canReviewQueue?: boolean;
   institutionalId: string;
 }
 
@@ -145,6 +147,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setNotifications([]);
     setUnreadNotifications(0);
+    document.documentElement.dataset.theme = 'executive-obsidian';
+    document.documentElement.dataset.themeMode = 'light';
     try {
       await firebaseSignOut(auth);
     } catch {
@@ -180,6 +184,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       portraitUrl?: string | null;
       portfolioBio?: string | null;
     }): Promise<AuthUser | null> => {
+      const prevTheme = document.documentElement.dataset.theme;
+      const prevMode = document.documentElement.dataset.themeMode;
+      if (prefs.portfolioTheme) {
+        document.documentElement.dataset.theme = prefs.portfolioTheme;
+        document.documentElement.dataset.themeMode =
+          prefs.portfolioTheme === 'retro-arcade' || prefs.portfolioTheme === 'midnight-gold'
+            ? 'dark'
+            : 'light';
+      }
       try {
         const res = await apiRequest<{ user: AuthUser }>('/users/me/preferences', {
           method: 'PATCH',
@@ -188,6 +201,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(res.user);
         return res.user;
       } catch (err) {
+        if (prevTheme) document.documentElement.dataset.theme = prevTheme;
+        if (prevMode) document.documentElement.dataset.themeMode = prevMode;
         console.error('Failed to update theme preferences:', err);
         throw err;
       }

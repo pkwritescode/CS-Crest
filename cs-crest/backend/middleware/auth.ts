@@ -105,6 +105,7 @@ async function hydrateAuthUserById(userId: string): Promise<AuthUser | null> {
       role: user.role,
       avatarUrl: user.avatarUrl,
       portfolioTheme: user.portfolioTheme || 'executive-obsidian',
+      canReviewQueue: user.role === 'ADMIN' || Boolean(user.canReviewQueue),
       mfaEnabled: user.mfaEnabled,
       studentProfile: profile,
     };
@@ -295,4 +296,30 @@ export const requireRole = (...allowedRoles: UserRole[]) => {
     }
     return next();
   };
+};
+
+export const requireReviewQueue = (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  if (!req.authUser) {
+    return res.status(401).json({
+      success: false,
+      error: { code: 'UNAUTHORIZED', message: 'Authentication required.' },
+    });
+  }
+  const allowed =
+    req.authUser.role === 'ADMIN' ||
+    (req.authUser.role === 'TEACHER' && req.authUser.canReviewQueue);
+  if (!allowed) {
+    return res.status(403).json({
+      success: false,
+      error: {
+        code: 'QUEUE_ACCESS_DENIED',
+        message: 'Verification queue access is restricted to designated faculty verifiers.',
+      },
+    });
+  }
+  return next();
 };

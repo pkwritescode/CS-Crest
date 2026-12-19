@@ -85,6 +85,7 @@ export const users = pgTable('users', {
   role: userRoleEnum('role').notNull(),
   avatarUrl: text('avatar_url'),
   portfolioTheme: varchar('portfolio_theme', { length: 50 }).notNull().default('executive-obsidian'),
+  canReviewQueue: boolean('can_review_queue').notNull().default(false),
   isActive: boolean('is_active').notNull().default(true),
   mfaEnabled: boolean('mfa_enabled').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -102,6 +103,8 @@ export const studentProfiles = pgTable('student_profiles', {
   academicFocus: varchar('academic_focus', { length: 255 }),
   portraitUrl: text('portrait_url'),
   portfolioBio: text('portfolio_bio'),
+  shareToken: text('share_token').unique(),
+  shareEnabled: boolean('share_enabled').notNull().default(false),
   enrollmentYear: integer('enrollment_year').notNull(),
 });
 
@@ -217,6 +220,7 @@ export const externalAchievements = pgTable(
     evidenceFileKey: text('evidence_file_key'),
     evidenceMimeType: varchar('evidence_mime_type', { length: 100 }),
     evidenceExternalUrl: text('evidence_external_url'),
+    galleryUrls: jsonb('gallery_urls').$type<string[]>().notNull().default([]),
     status: externalStatusEnum('status').notNull().default('PENDING_VERIFICATION'),
     verifierRemarks: text('verifier_remarks'),
     submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().defaultNow(),
@@ -227,10 +231,6 @@ export const externalAchievements = pgTable(
       table.assignedVerifierId,
       table.status,
       table.submittedAt
-    ),
-    check(
-      'chk_external_evidence_required',
-      sql`${table.evidenceFileKey} IS NOT NULL OR ${table.evidenceExternalUrl} IS NOT NULL`
     ),
   ]
 );
@@ -262,6 +262,7 @@ export const portfolioEntries = pgTable(
       .notNull()
       .references(() => users.id),
     provenanceLabel: varchar('provenance_label', { length: 255 }).notNull(),
+    galleryUrls: jsonb('gallery_urls').$type<string[]>().notNull().default([]),
     verificationTimestamp: timestamp('verification_timestamp', { withTimezone: true })
       .notNull()
       .defaultNow(),

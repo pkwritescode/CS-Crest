@@ -207,8 +207,8 @@ const VALID_LEVELS = new Set<string>([
 ]);
 
 /**
- * RULE-EXT-01: Validates all mandatory fields and ensures documentary proof
- * (uploaded file OR valid external URL) is present.
+ * RULE-EXT-01: Validates all mandatory fields. Documentary evidence
+ * (uploaded file or external URL) is optional, though provided URLs must use safe schemes.
  */
 export function validateExternalSubmission(
   input: ExternalSubmissionValidationInput
@@ -237,12 +237,6 @@ export function validateExternalSubmission(
   const urlCheck = sanitizeExternalUrl(input.evidenceExternalUrl);
   if (!urlCheck.valid && urlCheck.error) {
     errors.push(urlCheck.error);
-  }
-
-  if (!input.hasEvidenceFile && !urlCheck.normalized) {
-    errors.push(
-      'Documentary evidence is mandatory: upload a PDF/JPG/PNG certificate or provide an official result URL.'
-    );
   }
 
   return { valid: errors.length === 0, errors };

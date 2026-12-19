@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import express from 'express';
 import multer from 'multer';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
@@ -19,6 +20,7 @@ import {
 import {
   type AuthRequest,
   requireAuth,
+  requireReviewQueue,
   requireRole,
   signInstitutionalSessionToken,
 } from '../../backend/middleware/auth.ts';
@@ -62,8 +64,8 @@ const upload = multer({
 const SANDBOX_PERSONA_EMAILS = [
   'aanya.sharma@cscrest.institutional.edu',
   'arjun.mehta@cscrest.institutional.edu',
+  'marcus.reid@cscrest.institutional.edu',
   'elena.vance@cscrest.institutional.edu',
-  'david.sterling@cscrest.institutional.edu',
 ];
 
 function getClientIp(req: express.Request): string {
@@ -84,6 +86,7 @@ router.get('/auth/personas', async (_req, res) => {
         fullName: users.fullName,
         email: users.email,
         role: users.role,
+        canReviewQueue: users.canReviewQueue,
         institutionalId: users.institutionalId,
       })
       .from(users)
@@ -95,8 +98,17 @@ router.get('/auth/personas', async (_req, res) => {
       ADMIN: 3,
       REVIEWER: 4,
     };
-    rows.sort((a, b) => order[a.role] - order[b.role]);
-    return res.json({ success: true, data: rows });
+    const normalized = rows
+      .filter((r) => r.role !== 'REVIEWER')
+      .map((r) => ({
+        ...r,
+        canReviewQueue: r.role === 'ADMIN' || Boolean(r.canReviewQueue),
+      }))
+      .sort((a, b) => {
+        if (order[a.role] !== order[b.role]) return order[a.role] - order[b.role];
+        return Number(b.canReviewQueue) - Number(a.canReviewQueue);
+      });
+    return res.json({ success: true, data: normalized });
   } catch (error) {
     console.error('Failed to load institutional personas:', error);
     return res.status(500).json({
@@ -174,6 +186,7 @@ router.post('/auth/demo-session', async (req, res) => {
           role: user.role,
           avatarUrl: user.avatarUrl,
           portfolioTheme: user.portfolioTheme || 'executive-obsidian',
+          canReviewQueue: user.role === 'ADMIN' || Boolean(user.canReviewQueue),
           mfaEnabled: user.mfaEnabled,
           studentProfile: profile,
         },
@@ -309,6 +322,7 @@ router.get('/meta', requireAuth, async (_req, res) => {
           fullName: users.fullName,
           email: users.email,
           role: users.role,
+          canReviewQueue: users.canReviewQueue,
           institutionalId: users.institutionalId,
         })
         .from(users)
@@ -393,6 +407,8 @@ async function fetchStudentPortfolioHeader(
       portfolioBio: studentProfiles.portfolioBio,
       portfolioTheme: users.portfolioTheme,
       enrollmentYear: studentProfiles.enrollmentYear,
+      shareToken: studentProfiles.shareToken,
+      shareEnabled: studentProfiles.shareEnabled,
     })
     .from(users)
     .innerJoin(studentProfiles, eq(studentProfiles.userId, users.id))
@@ -424,11 +440,29 @@ async function fetchStudentPortfolioHeader(
   }
 
   return {
-    ...student,
+    userId: student.userId,
+    fullName: student.fullName,
+    email: student.email,
+    institutionalId: student.institutionalId,
+    rollNumber: student.rollNumber,
+    grade: student.grade,
+    section: student.section,
+    house: student.house,
+    academicFocus: student.academicFocus,
+    portraitUrl: student.portraitUrl,
+    portfolioBio: student.portfolioBio,
+    portfolioTheme: student.portfolioTheme,
+    enrollmentYear: student.enrollmentYear,
     verifiedCount: entries.length,
     schoolOdCount: entries.filter((e) => e.sourceType === 'SCHOOL_OD').length,
     externalVerifiedCount: entries.filter((e) => e.sourceType === 'EXTERNAL_VERIFIED').length,
     pendingCount,
+    ...(includePending
+      ? {
+          shareToken: student.shareToken,
+          shareEnabled: Boolean(student.shareEnabled),
+        }
+      : {}),
   };
 }
 
@@ -493,6 +527,7 @@ async function fetchVerifiedPortfolioEntries(
       verifierId: portfolioEntries.verifierId,
       verifierName: users.fullName,
       provenanceLabel: portfolioEntries.provenanceLabel,
+      galleryUrls: portfolioEntries.galleryUrls,
       verificationTimestamp: portfolioEntries.verificationTimestamp,
       isRevoked: portfolioEntries.isRevoked,
       revokedReason: portfolioEntries.revokedReason,
@@ -506,6 +541,7 @@ async function fetchVerifiedPortfolioEntries(
 
   return rows.map((r) => ({
     ...r,
+    galleryUrls: Array.isArray(r.galleryUrls) ? r.galleryUrls.filter((u): u is string => typeof u === 'string') : [],
     verificationTimestamp: r.verificationTimestamp.toISOString(),
   }));
 }
@@ -610,6 +646,264 @@ router.get('/portfolios/:studentId/export-pdf', requireAuth, async (req: AuthReq
     return res.status(500).json({
       success: false,
       error: { code: 'PDF_EXPORT_ERROR', message: 'Failed to generate institutional transcript PDF.' },
+    });
+  }
+});
+
+// ---------- PORTFOLIO SHARING (READ-ONLY LINK + QR) & MULTI-PHOTO GALLERY ----------
+
+const SAFE_IMAGE_DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_GALLERY_PHOTOS = 6;
+const MAX_SINGLE_PHOTO_CHARS = 1_500_000;
+
+function isSafeGalleryUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > MAX_SINGLE_PHOTO_CHARS) return false;
+  if (trimmed.startsWith('/src/assets/images/')) return true;
+  if (SAFE_IMAGE_DATA_URL_RE.test(trimmed)) return true;
+  if (trimmed.startsWith('https://')) {
+    try {
+      const u = new URL(trimmed);
+      return u.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+router.post(
+  '/portfolios/me/share',
+  requireAuth,
+  requireRole('STUDENT'),
+  async (req: AuthRequest, res) => {
+    const schema = z.object({
+      action: z.enum(['enable', 'disable', 'regenerate']),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Valid share action is required.' },
+      });
+    }
+
+    try {
+      const studentId = req.authUser!.id;
+      const existing = await db
+        .select({
+          shareToken: studentProfiles.shareToken,
+          shareEnabled: studentProfiles.shareEnabled,
+        })
+        .from(studentProfiles)
+        .where(eq(studentProfiles.userId, studentId))
+        .limit(1);
+
+      if (!existing[0]) {
+        return res.status(404).json({
+          success: false,
+          error: { code: 'STUDENT_NOT_FOUND', message: 'Student profile not found.' },
+        });
+      }
+
+      let nextToken = existing[0].shareToken;
+      let nextEnabled = Boolean(existing[0].shareEnabled);
+
+      if (parsed.data.action === 'disable') {
+        nextEnabled = false;
+      } else if (parsed.data.action === 'regenerate') {
+        nextToken = crypto.randomBytes(18).toString('base64url');
+        nextEnabled = true;
+      } else {
+        nextToken = nextToken || crypto.randomBytes(18).toString('base64url');
+        nextEnabled = true;
+      }
+
+      await db
+        .update(studentProfiles)
+        .set({ shareToken: nextToken, shareEnabled: nextEnabled })
+        .where(eq(studentProfiles.userId, studentId));
+
+      return res.json({
+        success: true,
+        data: { shareToken: nextToken, shareEnabled: nextEnabled },
+      });
+    } catch (error) {
+      console.error('Failed to update portfolio share settings:', error);
+      return res.status(500).json({
+        success: false,
+        error: { code: 'SHARE_ERROR', message: 'Unable to update portfolio sharing.' },
+      });
+    }
+  }
+);
+
+router.patch(
+  '/portfolios/me/achievements/:entryId/gallery',
+  requireAuth,
+  requireRole('STUDENT'),
+  async (req: AuthRequest, res) => {
+    const entryId = req.params.entryId;
+    if (!z.string().uuid().safeParse(entryId).success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_ENTRY_ID', message: 'Invalid achievement entry identifier.' },
+      });
+    }
+
+    const schema = z.object({
+      galleryUrls: z.array(z.string()).max(MAX_GALLERY_PHOTOS),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: `Gallery may contain up to ${MAX_GALLERY_PHOTOS} photos.`,
+        },
+      });
+    }
+
+    const cleaned = parsed.data.galleryUrls.map((u) => u.trim()).filter(Boolean);
+    if (cleaned.some((u) => !isSafeGalleryUrl(u))) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'INVALID_GALLERY_IMAGE',
+          message: 'Each photo must be a valid PNG, JPEG, WEBP image or HTTPS URL under 1MB.',
+        },
+      });
+    }
+
+    try {
+      const studentId = req.authUser!.id;
+      const found = await db
+        .select({ id: portfolioEntries.id, studentId: portfolioEntries.studentId })
+        .from(portfolioEntries)
+        .where(eq(portfolioEntries.id, entryId))
+        .limit(1);
+
+      if (!found[0]) {
+        return res.status(404).json({
+          success: false,
+          error: { code: 'ENTRY_NOT_FOUND', message: 'Achievement entry not found.' },
+        });
+      }
+      if (found[0].studentId !== studentId) {
+        return res.status(403).json({
+          success: false,
+          error: { code: 'FORBIDDEN', message: 'You can only edit photos on your own achievements.' },
+        });
+      }
+
+      await db
+        .update(portfolioEntries)
+        .set({ galleryUrls: cleaned })
+        .where(and(eq(portfolioEntries.id, entryId), eq(portfolioEntries.studentId, studentId)));
+
+      return res.json({
+        success: true,
+        data: { id: entryId, galleryUrls: cleaned },
+      });
+    } catch (error) {
+      console.error('Failed to update achievement gallery:', error);
+      return res.status(500).json({
+        success: false,
+        error: { code: 'GALLERY_ERROR', message: 'Unable to save achievement photos.' },
+      });
+    }
+  }
+);
+
+// Public read-only showcase (no auth required, strictly sanitized output)
+router.get('/public/portfolios/:token', async (req, res) => {
+  const token = (req.params.token || '').trim();
+  if (!/^[A-Za-z0-9_-]{12,64}$/.test(token)) {
+    return res.status(404).json({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'This shared portfolio link is invalid or disabled.' },
+    });
+  }
+
+  try {
+    const profileRows = await db
+      .select({
+        userId: users.id,
+        fullName: users.fullName,
+        rollNumber: studentProfiles.rollNumber,
+        grade: studentProfiles.grade,
+        section: studentProfiles.section,
+        house: studentProfiles.house,
+        academicFocus: studentProfiles.academicFocus,
+        portraitUrl: studentProfiles.portraitUrl,
+        portfolioBio: studentProfiles.portfolioBio,
+        portfolioTheme: users.portfolioTheme,
+        enrollmentYear: studentProfiles.enrollmentYear,
+      })
+      .from(studentProfiles)
+      .innerJoin(users, eq(users.id, studentProfiles.userId))
+      .where(
+        and(
+          eq(studentProfiles.shareToken, token),
+          eq(studentProfiles.shareEnabled, true),
+          eq(users.isActive, true)
+        )
+      )
+      .limit(1);
+
+    const profile = profileRows[0];
+    if (!profile) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'NOT_FOUND', message: 'This shared portfolio link is invalid or disabled.' },
+      });
+    }
+
+    const entries = await fetchVerifiedPortfolioEntries(profile.userId, { sort: 'newest' });
+
+    return res.json({
+      success: true,
+      data: {
+        header: {
+          fullName: profile.fullName,
+          rollNumber: profile.rollNumber,
+          grade: profile.grade,
+          section: profile.section,
+          house: profile.house,
+          academicFocus: profile.academicFocus,
+          portraitUrl: profile.portraitUrl,
+          portfolioBio: profile.portfolioBio,
+          portfolioTheme: profile.portfolioTheme,
+          enrollmentYear: profile.enrollmentYear,
+          verifiedCount: entries.length,
+          schoolOdCount: entries.filter((e) => e.sourceType === 'SCHOOL_OD').length,
+          externalVerifiedCount: entries.filter((e) => e.sourceType === 'EXTERNAL_VERIFIED').length,
+        },
+        entries: entries.map((e) => ({
+          id: e.id,
+          academicYearLabel: e.academicYearLabel,
+          categoryId: e.categoryId,
+          categoryName: e.categoryName,
+          categorySlug: e.categorySlug,
+          categoryAccent: e.categoryAccent,
+          sourceType: e.sourceType,
+          title: e.title,
+          achievementLevel: e.achievementLevel,
+          outcomeSummary: e.outcomeSummary,
+          eventDate: e.eventDate,
+          verifierName: e.verifierName,
+          provenanceLabel: e.provenanceLabel,
+          verificationTimestamp: e.verificationTimestamp,
+          galleryUrls: e.galleryUrls,
+        })),
+      },
+    });
+  } catch (error) {
+    console.error('Public portfolio lookup failed:', error);
+    return res.status(500).json({
+      success: false,
+      error: { code: 'PUBLIC_PORTFOLIO_ERROR', message: 'Unable to load shared portfolio.' },
     });
   }
 });
@@ -901,15 +1195,6 @@ router.put(
         return res.status(400).json({
           success: false,
           error: { code: 'INVALID_URL', message: urlCheck.error ?? 'Invalid URL.' },
-        });
-      }
-      if (!fileKey && !urlCheck.normalized) {
-        return res.status(400).json({
-          success: false,
-          error: {
-            code: 'EVIDENCE_REQUIRED',
-            message: 'Documentary proof (file or official URL) is required.',
-          },
         });
       }
 
@@ -1419,7 +1704,7 @@ router.post(
 router.get(
   '/verifications/queue',
   requireAuth,
-  requireRole('TEACHER', 'ADMIN'),
+  requireReviewQueue,
   async (req: AuthRequest, res) => {
     const actor = req.authUser!;
     const categoryId = typeof req.query.category_id === 'string' ? req.query.category_id : undefined;
@@ -1589,7 +1874,7 @@ const decisionSchema = z.object({
 router.post(
   '/verifications/:id/decision',
   requireAuth,
-  requireRole('TEACHER', 'ADMIN'),
+  requireReviewQueue,
   async (req: AuthRequest, res) => {
     const id = req.params.id;
     if (!z.string().uuid().safeParse(id).success) {
@@ -1799,7 +2084,7 @@ router.post(
 router.patch(
   '/verifications/:id/reassign',
   requireAuth,
-  requireRole('TEACHER', 'ADMIN'),
+  requireReviewQueue,
   async (req: AuthRequest, res) => {
     const id = req.params.id;
     const parsed = z.object({ new_category_id: z.string().uuid() }).safeParse(req.body);
@@ -1907,7 +2192,7 @@ router.patch(
 router.get(
   '/directory/students',
   requireAuth,
-  requireRole('TEACHER', 'ADMIN', 'REVIEWER'),
+  requireRole('TEACHER', 'ADMIN'),
   async (req, res) => {
     const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
     const grade = typeof req.query.grade === 'string' ? req.query.grade : '';
@@ -2283,6 +2568,7 @@ router.get('/admin/users', requireAuth, requireRole('ADMIN'), async (_req, res) 
         email: users.email,
         fullName: users.fullName,
         role: users.role,
+        canReviewQueue: users.canReviewQueue,
         isActive: users.isActive,
         mfaEnabled: users.mfaEnabled,
         createdAt: users.createdAt,
@@ -2300,6 +2586,7 @@ router.get('/admin/users', requireAuth, requireRole('ADMIN'), async (_req, res) 
       data: {
         items: allUsers.map((u) => ({
           ...u,
+          canReviewQueue: u.role === 'ADMIN' || Boolean(u.canReviewQueue),
           createdAt: u.createdAt.toISOString(),
         })),
       },
@@ -2313,6 +2600,72 @@ router.get('/admin/users', requireAuth, requireRole('ADMIN'), async (_req, res) 
   }
 });
 
+router.patch(
+  '/admin/users/:id/review-access',
+  requireAuth,
+  requireRole('ADMIN'),
+  async (req: AuthRequest, res) => {
+    const targetId = req.params.id;
+    const parsed = z.object({ canReviewQueue: z.boolean() }).safeParse(req.body);
+    if (!z.string().uuid().safeParse(targetId).success || !parsed.success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Valid user ID and access flag are required.' },
+      });
+    }
+
+    try {
+      const [existing] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+      if (!existing) {
+        return res.status(404).json({
+          success: false,
+          error: { code: 'NOT_FOUND', message: 'User record not found.' },
+        });
+      }
+      if (existing.role !== 'TEACHER') {
+        return res.status(400).json({
+          success: false,
+          error: {
+            code: 'INVALID_ROLE',
+            message: 'Review queue access can only be toggled for faculty accounts.',
+          },
+        });
+      }
+
+      const [updated] = await db.transaction(async (tx) => {
+        const rows = await tx
+          .update(users)
+          .set({ canReviewQueue: parsed.data.canReviewQueue })
+          .where(eq(users.id, targetId))
+          .returning();
+
+        await tx.insert(auditLogs).values({
+          actorId: req.authUser!.id,
+          action: parsed.data.canReviewQueue ? 'REVIEW_QUEUE_GRANTED' : 'REVIEW_QUEUE_REVOKED',
+          entityType: 'USER',
+          entityId: targetId,
+          previousState: { canReviewQueue: existing.canReviewQueue },
+          newState: { canReviewQueue: parsed.data.canReviewQueue },
+          reason: `Admin ${parsed.data.canReviewQueue ? 'granted' : 'revoked'} verification queue access for ${existing.fullName}.`,
+          ipAddress: getClientIp(req),
+        });
+        return rows;
+      });
+
+      return res.json({
+        success: true,
+        data: { id: updated.id, canReviewQueue: updated.canReviewQueue },
+      });
+    } catch (error) {
+      console.error('Review access toggle failed:', error);
+      return res.status(500).json({
+        success: false,
+        error: { code: 'UPDATE_ERROR', message: 'Unable to update review queue access.' },
+      });
+    }
+  }
+);
+
 const bulkUserSchema = z.object({
   records: z
     .array(
@@ -2320,7 +2673,7 @@ const bulkUserSchema = z.object({
         institutional_id: z.string().trim().min(2),
         email: z.string().trim().email(),
         full_name: z.string().trim().min(2),
-        role: z.enum(['STUDENT', 'TEACHER', 'ADMIN', 'REVIEWER']),
+        role: z.enum(['STUDENT', 'TEACHER', 'ADMIN']),
         grade: z.string().trim().optional(),
         section: z.string().trim().optional(),
         house: z.string().trim().optional(),
