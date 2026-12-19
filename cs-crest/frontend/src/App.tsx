@@ -11,6 +11,7 @@ import { OnDutyPage } from './pages/OnDutyPage.tsx';
 import { VerificationQueuePage } from './pages/VerificationQueuePage.tsx';
 import { DirectoryPage } from './pages/DirectoryPage.tsx';
 import { AdminPage } from './pages/AdminPage.tsx';
+import { PublicPortfolioPage } from './pages/PublicPortfolioPage.tsx';
 import type { UserRole } from './types/crest.ts';
 
 function LoadingRegistryScreen() {
@@ -25,7 +26,7 @@ function LoadingRegistryScreen() {
         <motion.span
           animate={{ scale: [1, 1.06, 1] }}
           transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-          className="w-10 h-10 rounded-[3px] bg-[#2E3FD1] text-white flex items-center justify-center shadow-md"
+          className="w-10 h-10 rounded-xl bg-[#2E3FD1] text-white flex items-center justify-center shadow-md"
         >
           <ShieldCheck className="w-5 h-5" aria-hidden="true" />
         </motion.span>
@@ -39,9 +40,11 @@ function LoadingRegistryScreen() {
 
 function ProtectedRoute({
   allowedRoles,
+  requireReviewQueue = false,
   children,
 }: {
   allowedRoles: UserRole[];
+  requireReviewQueue?: boolean;
   children: React.ReactNode;
 }) {
   const { user, loading } = useAuth();
@@ -55,7 +58,11 @@ function ProtectedRoute({
   }
 
   if (!allowedRoles.includes(user.role)) {
-    return <Navigate to={getDefaultRouteForRole(user.role)} replace />;
+    return <Navigate to={getDefaultRouteForRole(user.role, user.canReviewQueue)} replace />;
+  }
+
+  if (requireReviewQueue && user.role !== 'ADMIN' && !user.canReviewQueue) {
+    return <Navigate to="/od" replace />;
   }
 
   return <AppShell>{children}</AppShell>;
@@ -70,15 +77,22 @@ function AppRoutes() {
 
   return (
     <Routes>
+      <Route path="/p/:token" element={<PublicPortfolioPage />} />
       <Route
         path="/login"
-        element={user ? <Navigate to={getDefaultRouteForRole(user.role)} replace /> : <LoginPage />}
+        element={
+          user ? (
+            <Navigate to={getDefaultRouteForRole(user.role, user.canReviewQueue)} replace />
+          ) : (
+            <LoginPage />
+          )
+        }
       />
 
       <Route
         path="/portfolio"
         element={
-          <ProtectedRoute allowedRoles={['STUDENT', 'TEACHER', 'ADMIN', 'REVIEWER']}>
+          <ProtectedRoute allowedRoles={['STUDENT', 'TEACHER', 'ADMIN']}>
             <PortfolioPage />
           </ProtectedRoute>
         }
@@ -87,7 +101,7 @@ function AppRoutes() {
       <Route
         path="/portfolio/:studentId"
         element={
-          <ProtectedRoute allowedRoles={['STUDENT', 'TEACHER', 'ADMIN', 'REVIEWER']}>
+          <ProtectedRoute allowedRoles={['STUDENT', 'TEACHER', 'ADMIN']}>
             <PortfolioPage />
           </ProtectedRoute>
         }
@@ -114,7 +128,7 @@ function AppRoutes() {
       <Route
         path="/verification-queue"
         element={
-          <ProtectedRoute allowedRoles={['TEACHER', 'ADMIN']}>
+          <ProtectedRoute allowedRoles={['TEACHER', 'ADMIN']} requireReviewQueue>
             <VerificationQueuePage />
           </ProtectedRoute>
         }
@@ -123,7 +137,7 @@ function AppRoutes() {
       <Route
         path="/directory"
         element={
-          <ProtectedRoute allowedRoles={['TEACHER', 'ADMIN', 'REVIEWER']}>
+          <ProtectedRoute allowedRoles={['TEACHER', 'ADMIN']}>
             <DirectoryPage />
           </ProtectedRoute>
         }
@@ -141,7 +155,10 @@ function AppRoutes() {
       <Route
         path="*"
         element={
-          <Navigate to={user ? getDefaultRouteForRole(user.role) : '/login'} replace />
+          <Navigate
+            to={user ? getDefaultRouteForRole(user.role, user.canReviewQueue) : '/login'}
+            replace
+          />
         }
       />
     </Routes>

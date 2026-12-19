@@ -9,9 +9,11 @@ import {
   Download,
   FileText,
   Filter,
+  Layers,
   LayoutGrid,
   ListTree,
   Palette,
+  Share2,
   ShieldCheck,
   SlidersHorizontal,
   X,
@@ -29,15 +31,15 @@ import {
   type PortfolioThemeSpec,
 } from '../domain/themes.ts';
 import { ThemeSettingsModal } from '../components/common/ThemeSettingsModal.tsx';
+import { SharePortfolioModal } from '../components/common/SharePortfolioModal.tsx';
+import { AchievementGalleryModal } from '../components/common/AchievementGalleryModal.tsx';
 import {
   AnimatedBanner,
   AnimatedCounter,
   AnimatedDrawer,
-  AnimatedModal,
   EASE_OUT_EXPO,
   ExpandablePanel,
   RevealBlock,
-  SPRING_BOUNCY,
   SPRING_SNAPPY,
   StaggerContainer,
   StaggerItem,
@@ -69,7 +71,7 @@ function getYearShort(dateStr: string): string {
 function getActiveTabTextColor(themeId: PortfolioThemeId): string {
   if (themeId === 'indie-zine') return 'text-[#FFF9EC]';
   if (themeId === 'retro-arcade' || themeId === 'midnight-gold') return 'text-[#0A0B0F]';
-  if (themeId === 'swiss-minimal' || themeId === 'retro-mac') return 'text-white';
+  if (themeId === 'retro-mac') return 'text-white';
   return '';
 }
 
@@ -98,6 +100,7 @@ export function PortfolioPage() {
   const [previewThemeOverride, setPreviewThemeOverride] = useState<PortfolioThemeId | null>(null);
   const [studioOpen, setStudioOpen] = useState(false);
   const [studioInitialTab, setStudioInitialTab] = useState<'themes' | 'profile'>('themes');
+  const [shareOpen, setShareOpen] = useState(false);
   const [inspectEntry, setInspectEntry] = useState<PortfolioEntryItem | null>(null);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -178,7 +181,16 @@ export function PortfolioPage() {
 
   const visualMap = useMemo(() => buildCollageVisualMap(entries), [entries]);
   const getTileImg = (entry: PortfolioEntryItem, idx: number) =>
-    visualMap[entry.id] ?? getAchievementVisual(entry.categoryName, entry.title, idx);
+    entry.galleryUrls?.[0] ??
+    visualMap[entry.id] ??
+    getAchievementVisual(entry.categoryName, entry.title, idx);
+
+  const handleGalleryUpdated = (entryId: string, nextUrls: string[]) => {
+    setAllEntries((prev) =>
+      prev.map((item) => (item.id === entryId ? { ...item, galleryUrls: nextUrls } : item))
+    );
+    setInspectEntry((prev) => (prev && prev.id === entryId ? { ...prev, galleryUrls: nextUrls } : prev));
+  };
 
   const activeAdvancedFilterCount =
     (yearFilter ? 1 : 0) +
@@ -263,32 +275,27 @@ export function PortfolioPage() {
 
   if (!header) return null;
 
-  const heroIsDark =
-    theme.isDark ||
-    theme.id === 'executive-obsidian' ||
-    theme.id === 'botanical-studio' ||
-    theme.id === 'sunset-atelier' ||
-    theme.id === 'emerald-ivy';
+  const heroIsDark = theme.isDark || theme.id === 'executive-obsidian';
 
   const activeTabText = getActiveTabTextColor(theme.id);
 
   // Reusable minimalist Portrait Card
-  const renderPortrait = (extraClass = '', sizeClass = 'max-w-[330px]') => (
+  const renderPortrait = (extraClass = '', sizeClass = 'max-w-[230px] sm:max-w-full md:max-w-[330px]') => (
     <motion.div
-      initial={{ opacity: 0, scale: 0.94, y: 14 }}
+      initial={{ opacity: 0, scale: 0.96, y: 12 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
-      transition={{ duration: 0.5, delay: 0.06, ease: EASE_OUT_EXPO }}
+      transition={{ duration: 0.4, delay: 0.05, ease: EASE_OUT_EXPO }}
       className={`group relative w-full ${sizeClass} aspect-[3/4] overflow-hidden ${c.heroPortraitFrame} ${extraClass}`}
     >
       <img
         src={activePortraitUrl}
         alt={header.fullName}
         referrerPolicy="no-referrer"
-        className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.04]"
+        className="w-full h-full object-cover object-top transition-transform duration-600 ease-out group-hover:scale-[1.04]"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/60 via-black/15 to-transparent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/65 via-black/15 to-transparent"
       />
       {isOwnStudentView && (
         <motion.button
@@ -320,34 +327,40 @@ export function PortfolioPage() {
   // Reusable ultra-minimal stats strip
   const renderStats = (alignCenter = false) => (
     <div
-      className={`grid grid-cols-3 gap-2.5 sm:gap-3.5 w-full max-w-md ${
+      className={`grid grid-cols-3 gap-2 sm:gap-3 w-full max-w-md ${
         alignCenter ? 'mx-auto' : ''
       }`}
     >
-      <div className={`px-3.5 py-2.5 ${c.statTile}`}>
-        <p className={`text-xl sm:text-2xl font-semibold ${c.monoFont} ${heroIsDark ? 'text-white' : c.heading}`}>
+      <div className={`px-3 py-2.5 ${c.statTile}`}>
+        <p className={`text-lg sm:text-2xl font-semibold ${c.monoFont} ${heroIsDark ? 'text-white' : c.heading}`}>
           <AnimatedCounter value={header.verifiedCount} />
         </p>
-        <p className={`text-[11px] ${heroIsDark ? 'text-slate-400' : c.mutedText}`}>Verified</p>
+        <p className={`text-[11px] leading-tight mt-0.5 ${heroIsDark ? 'text-slate-400' : c.mutedText}`}>
+          Verified
+        </p>
       </div>
-      <div className={`px-3.5 py-2.5 ${c.statTile}`}>
-        <p className={`text-xl sm:text-2xl font-semibold ${c.monoFont} ${heroIsDark ? 'text-[#A5B4FC]' : c.accentText}`}>
+      <div className={`px-3 py-2.5 ${c.statTile}`}>
+        <p className={`text-lg sm:text-2xl font-semibold ${c.monoFont} ${heroIsDark ? 'text-[#A5B4FC]' : c.accentText}`}>
           <AnimatedCounter value={header.schoolOdCount} />
         </p>
-        <p className={`text-[11px] ${heroIsDark ? 'text-slate-400' : c.mutedText}`}>School OD</p>
+        <p className={`text-[11px] leading-tight mt-0.5 ${heroIsDark ? 'text-slate-400' : c.mutedText}`}>
+          School OD
+        </p>
       </div>
-      <div className={`px-3.5 py-2.5 ${c.statTile}`}>
-        <p className={`text-xl sm:text-2xl font-semibold ${c.monoFont} ${heroIsDark ? 'text-[#34D399]' : c.verifiedText}`}>
+      <div className={`px-3 py-2.5 ${c.statTile}`}>
+        <p className={`text-lg sm:text-2xl font-semibold ${c.monoFont} ${heroIsDark ? 'text-[#34D399]' : c.verifiedText}`}>
           <AnimatedCounter value={header.externalVerifiedCount} />
         </p>
-        <p className={`text-[11px] ${heroIsDark ? 'text-slate-400' : c.mutedText}`}>External</p>
+        <p className={`text-[11px] leading-tight mt-0.5 ${heroIsDark ? 'text-slate-400' : c.mutedText}`}>
+          External
+        </p>
       </div>
     </div>
   );
 
   // Reusable minimal action buttons
   const renderActions = (alignCenter = false) => (
-    <div className={`flex flex-wrap items-center gap-2.5 ${alignCenter ? 'justify-center' : ''}`}>
+    <div className={`flex flex-wrap items-center gap-2 sm:gap-2.5 ${alignCenter ? 'justify-center' : ''}`}>
       <motion.button
         type="button"
         whileHover={{ y: -2 }}
@@ -355,7 +368,7 @@ export function PortfolioPage() {
         transition={SPRING_SNAPPY}
         onClick={handleExportPdf}
         disabled={exporting}
-        className={`h-10 px-4 text-xs sm:text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-60 transition-all cursor-pointer ${c.primaryBtn}`}
+        className={`h-9 sm:h-10 px-3.5 sm:px-4 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 disabled:opacity-60 transition-all cursor-pointer ${c.primaryBtn}`}
       >
         <Download className="w-3.5 h-3.5" aria-hidden="true" />
         {exporting ? 'Exporting...' : 'Transcript'}
@@ -368,8 +381,20 @@ export function PortfolioPage() {
             whileHover={{ y: -2 }}
             whileTap={{ scale: 0.97 }}
             transition={SPRING_SNAPPY}
+            onClick={() => setShareOpen(true)}
+            className={`h-9 sm:h-10 px-3 sm:px-3.5 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${c.secondaryBtn}`}
+          >
+            <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+            Share
+          </motion.button>
+
+          <motion.button
+            type="button"
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.97 }}
+            transition={SPRING_SNAPPY}
             onClick={openPendingDrawer}
-            className={`h-10 px-3.5 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${c.secondaryBtn}`}
+            className={`h-9 sm:h-10 px-3 sm:px-3.5 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${c.secondaryBtn}`}
           >
             <Clock className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
             Pending ({header.pendingCount ?? 0})
@@ -384,7 +409,7 @@ export function PortfolioPage() {
               setStudioInitialTab('themes');
               setStudioOpen(true);
             }}
-            className={`h-10 px-3.5 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${c.secondaryBtn}`}
+            className={`h-9 sm:h-10 px-3 sm:px-3.5 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${c.secondaryBtn}`}
           >
             <Palette className="w-3.5 h-3.5" aria-hidden="true" />
             {theme.name}
@@ -397,7 +422,7 @@ export function PortfolioPage() {
   // Reusable compact identity line
   const renderMetaLine = (alignCenter = false) => (
     <div
-      className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs ${c.monoFont} tabular-nums ${
+      className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${c.monoFont} tabular-nums ${
         alignCenter ? 'justify-center' : ''
       } ${heroIsDark ? 'text-slate-300' : c.mutedText}`}
     >
@@ -416,7 +441,7 @@ export function PortfolioPage() {
   );
 
   // =========================================================================
-  // 6 DISTINCT STRUCTURAL HERO LAYOUTS (driven by theme.layoutVariant)
+  // 6 DISTINCT STRUCTURAL HERO LAYOUTS (fluid across mobile, tablet & desktop)
   // =========================================================================
   const renderHero = () => {
     const ambientGlow = heroIsDark ? (
@@ -432,33 +457,33 @@ export function PortfolioPage() {
       return (
         <section className={`relative overflow-hidden ${c.heroCard}`}>
           {ambientGlow}
-          <div className="relative z-10 p-7 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-            <div className="lg:col-span-5 flex justify-center lg:justify-start">
-              {renderPortrait('', 'max-w-[350px]')}
+          <div className="relative z-10 p-5 sm:p-7 md:p-9 lg:p-12 grid grid-cols-1 sm:grid-cols-12 gap-6 sm:gap-7 lg:gap-12 items-center">
+            <div className="sm:col-span-5 flex justify-center sm:justify-start">
+              {renderPortrait('', 'max-w-[230px] sm:max-w-[270px] lg:max-w-[340px]')}
             </div>
-            <div className="lg:col-span-7 flex flex-col justify-center space-y-6 lg:pl-4">
+            <div className="sm:col-span-7 flex flex-col justify-center space-y-4 sm:space-y-5 lg:pl-4 min-w-0">
               {renderMetaLine(false)}
               <motion.h1
-                initial={{ opacity: 0, y: 12 }}
+                initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-                className={`${c.displayFont} text-4xl sm:text-5xl lg:text-[58px] font-semibold tracking-tight leading-[1.03] text-balance ${
+                transition={{ duration: 0.36, ease: EASE_OUT_EXPO }}
+                className={`${c.displayFont} text-[clamp(1.9rem,4.4vw,3.6rem)] font-semibold tracking-tight leading-[1.03] text-balance ${
                   heroIsDark ? 'text-white' : c.heading
                 }`}
               >
                 {header.fullName}
               </motion.h1>
               {header.academicFocus && (
-                <p className={`text-base sm:text-lg ${heroIsDark ? 'text-slate-200' : c.accentText}`}>
+                <p className={`text-sm sm:text-base lg:text-lg ${heroIsDark ? 'text-slate-200' : c.accentText}`}>
                   {header.academicFocus}
                 </p>
               )}
               {customBio && (
-                <p className={`text-sm max-w-lg line-clamp-2 ${heroIsDark ? 'text-slate-300/85' : c.bodyText}`}>
+                <p className={`text-xs sm:text-sm max-w-lg line-clamp-2 ${heroIsDark ? 'text-slate-300/85' : c.bodyText}`}>
                   {customBio}
                 </p>
               )}
-              <div className={`pt-4 border-t ${heroIsDark ? 'border-white/12' : c.divider} space-y-5`}>
+              <div className={`pt-3.5 border-t ${heroIsDark ? 'border-white/12' : c.divider} space-y-4`}>
                 {renderStats(false)}
                 {renderActions(false)}
               </div>
@@ -473,21 +498,21 @@ export function PortfolioPage() {
       return (
         <section className={`relative overflow-hidden ${c.heroCard}`}>
           {ambientGlow}
-          <div className="relative z-10 p-7 sm:p-10 lg:p-11 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-7 space-y-6">
+          <div className="relative z-10 p-5 sm:p-7 md:p-9 lg:p-11 grid grid-cols-1 sm:grid-cols-12 gap-6 sm:gap-7 items-center">
+            <div className="sm:col-span-7 space-y-4 sm:space-y-5 min-w-0">
               {renderMetaLine(false)}
               <motion.h1
-                initial={{ opacity: 0, y: 12 }}
+                initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-                className={`${c.displayFont} text-4xl sm:text-5xl lg:text-[56px] font-bold tracking-tight leading-[1.02] text-balance ${
+                transition={{ duration: 0.36, ease: EASE_OUT_EXPO }}
+                className={`${c.displayFont} text-[clamp(1.9rem,4.3vw,3.5rem)] font-bold tracking-tight leading-[1.02] text-balance ${
                   heroIsDark ? 'text-white' : c.heading
                 }`}
               >
                 {header.fullName}
               </motion.h1>
               {header.academicFocus && (
-                <p className={`text-base font-semibold ${heroIsDark ? 'text-[#FDE68A]' : c.accentText}`}>
+                <p className={`text-sm sm:text-base font-semibold ${heroIsDark ? 'text-[#FDE68A]' : c.accentText}`}>
                   {header.academicFocus}
                 </p>
               )}
@@ -495,19 +520,18 @@ export function PortfolioPage() {
               {renderActions(false)}
             </div>
 
-            <div className="lg:col-span-5 flex justify-center lg:justify-end">
-              {/* Tactile Polaroid matte wrapper with subtle tilt */}
+            <div className="sm:col-span-5 flex justify-center sm:justify-end">
               <div
-                className={`p-3 pb-7 rounded-[24px] transition-transform duration-300 -rotate-2 hover:rotate-0 ${
+                className={`p-2.5 sm:p-3 pb-5 sm:pb-7 rounded-[22px] transition-transform duration-300 -rotate-2 hover:rotate-0 w-full max-w-[235px] sm:max-w-[260px] lg:max-w-[295px] ${
                   theme.id === 'indie-zine'
-                    ? 'bg-[#FFFDF7] border-2 border-[#18181B] shadow-[8px_8px_0px_#F97316]'
+                    ? 'bg-[#FFFDF7] border-2 border-[#18181B] shadow-[7px_7px_0px_#F97316]'
                     : 'bg-[#FFF8F4]/95 shadow-[0_24px_50px_-14px_rgba(0,0,0,0.45)]'
                 }`}
               >
-                {renderPortrait('rounded-[16px]', 'w-[260px] sm:w-[290px]')}
-                <div className="mt-3 px-1 flex items-center justify-between text-xs font-mono text-[#18181B]">
+                {renderPortrait('rounded-[14px]', 'max-w-full')}
+                <div className="mt-2.5 px-1 flex items-center justify-between text-xs font-mono text-[#18191B]">
                   <span className="font-semibold truncate">{header.fullName}</span>
-                  <span className="opacity-65">{header.grade}</span>
+                  <span className="opacity-65 shrink-0 ml-2">{header.grade}</span>
                 </div>
               </div>
             </div>
@@ -521,15 +545,15 @@ export function PortfolioPage() {
       return (
         <section className={`relative overflow-hidden ${c.heroCard}`}>
           {ambientGlow}
-          <div className="relative z-10 p-7 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div className="relative z-10 p-5 sm:p-7 md:p-9 lg:p-12 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-7 items-center">
             {/* Left Identity Column */}
-            <div className="lg:col-span-4 space-y-5 text-center lg:text-left">
+            <div className="md:col-span-4 space-y-3.5 text-center md:text-left min-w-0">
               {renderMetaLine(false)}
               <motion.h1
-                initial={{ opacity: 0, y: 12 }}
+                initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-                className={`${c.displayFont} text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.05] text-balance text-white`}
+                transition={{ duration: 0.36, ease: EASE_OUT_EXPO }}
+                className={`${c.displayFont} text-[clamp(1.85rem,3.6vw,3.1rem)] font-semibold tracking-tight leading-[1.05] text-balance text-white`}
               >
                 {header.fullName}
               </motion.h1>
@@ -541,34 +565,34 @@ export function PortfolioPage() {
               )}
             </div>
 
-            {/* Centerpiece Oversized Portrait */}
-            <div className="lg:col-span-4 flex justify-center">
-              {renderPortrait('', 'max-w-[300px]')}
+            {/* Centerpiece Portrait */}
+            <div className="md:col-span-4 flex justify-center">
+              {renderPortrait('', 'max-w-[230px] sm:max-w-[260px] md:max-w-[290px]')}
             </div>
 
             {/* Right Metrics & Actions Rail */}
-            <div className="lg:col-span-4 flex flex-col justify-center gap-5 lg:items-end">
-              <div className="grid grid-cols-3 lg:grid-cols-1 gap-3 w-full lg:max-w-[230px]">
-                <div className={`px-4 py-3 flex items-baseline justify-between gap-2 ${c.statTile}`}>
-                  <span className="text-xs text-slate-400">Verified</span>
-                  <span className={`text-2xl font-semibold ${c.monoFont} text-white`}>
+            <div className="md:col-span-4 flex flex-col justify-center gap-4 md:items-end">
+              <div className="grid grid-cols-3 md:grid-cols-1 gap-2.5 w-full md:max-w-[220px]">
+                <div className={`px-3.5 py-2.5 flex flex-col md:flex-row md:items-baseline justify-between gap-0.5 md:gap-2 ${c.statTile}`}>
+                  <span className="text-[11px] sm:text-xs text-slate-400">Verified</span>
+                  <span className={`text-lg sm:text-2xl font-semibold ${c.monoFont} text-white`}>
                     <AnimatedCounter value={header.verifiedCount} />
                   </span>
                 </div>
-                <div className={`px-4 py-3 flex items-baseline justify-between gap-2 ${c.statTile}`}>
-                  <span className="text-xs text-slate-400">School OD</span>
-                  <span className={`text-2xl font-semibold ${c.monoFont} ${c.accentText}`}>
+                <div className={`px-3.5 py-2.5 flex flex-col md:flex-row md:items-baseline justify-between gap-0.5 md:gap-2 ${c.statTile}`}>
+                  <span className="text-[11px] sm:text-xs text-slate-400">School OD</span>
+                  <span className={`text-lg sm:text-2xl font-semibold ${c.monoFont} ${c.accentText}`}>
                     <AnimatedCounter value={header.schoolOdCount} />
                   </span>
                 </div>
-                <div className={`px-4 py-3 flex items-baseline justify-between gap-2 ${c.statTile}`}>
-                  <span className="text-xs text-slate-400">External</span>
-                  <span className={`text-2xl font-semibold ${c.monoFont} text-[#34D399]`}>
+                <div className={`px-3.5 py-2.5 flex flex-col md:flex-row md:items-baseline justify-between gap-0.5 md:gap-2 ${c.statTile}`}>
+                  <span className="text-[11px] sm:text-xs text-slate-400">External</span>
+                  <span className={`text-lg sm:text-2xl font-semibold ${c.monoFont} text-[#34D399]`}>
                     <AnimatedCounter value={header.externalVerifiedCount} />
                   </span>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-2.5 justify-center lg:justify-end">
+              <div className="flex flex-wrap gap-2 justify-center md:justify-end">
                 {renderActions(false)}
               </div>
             </div>
@@ -585,11 +609,11 @@ export function PortfolioPage() {
         : 'border-b-2 border-[#374151] bg-[#E5E9F0] text-[#111827]';
 
       return (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 sm:gap-5 items-stretch">
           {/* Window 1: Profile Dossier */}
-          <section className={`lg:col-span-7 overflow-hidden flex flex-col ${c.heroCard}`}>
+          <section className={`sm:col-span-7 overflow-hidden flex flex-col ${c.heroCard}`}>
             <div className={`px-4 py-2.5 flex items-center justify-between text-xs ${c.monoFont} ${titleBarClass}`}>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444]" />
                 <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B]" />
                 <span className="w-2.5 h-2.5 rounded-full bg-[#10B981]" />
@@ -597,23 +621,23 @@ export function PortfolioPage() {
               </div>
               <span className="opacity-70">{header.rollNumber}</span>
             </div>
-            <div className="p-7 sm:p-9 flex-1 flex flex-col justify-between gap-6">
-              <div className="space-y-3">
+            <div className="p-5 sm:p-7 lg:p-9 flex-1 flex flex-col justify-between gap-5">
+              <div className="space-y-2.5">
                 {renderMetaLine(false)}
                 <h1
-                  className={`${c.displayFont} text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.06] ${
+                  className={`${c.displayFont} text-[clamp(1.85rem,4vw,3.1rem)] font-semibold tracking-tight leading-[1.06] ${
                     heroIsDark ? 'text-white' : c.heading
                   }`}
                 >
                   {header.fullName}
                 </h1>
                 {header.academicFocus && (
-                  <p className={`text-base font-medium ${heroIsDark ? 'text-[#22D3EE]' : c.accentText}`}>
+                  <p className={`text-sm sm:text-base font-medium ${heroIsDark ? 'text-[#22D3EE]' : c.accentText}`}>
                     {header.academicFocus}
                   </p>
                 )}
               </div>
-              <div className="space-y-5">
+              <div className="space-y-4">
                 {renderStats(false)}
                 {renderActions(false)}
               </div>
@@ -621,9 +645,9 @@ export function PortfolioPage() {
           </section>
 
           {/* Window 2: Standalone Portrait Media Frame */}
-          <section className={`lg:col-span-5 overflow-hidden flex flex-col ${c.heroCard}`}>
+          <section className={`sm:col-span-5 overflow-hidden flex flex-col ${c.heroCard}`}>
             <div className={`px-4 py-2.5 flex items-center justify-between text-xs ${c.monoFont} ${titleBarClass}`}>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444]" />
                 <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B]" />
                 <span className="w-2.5 h-2.5 rounded-full bg-[#10B981]" />
@@ -632,7 +656,7 @@ export function PortfolioPage() {
               <span className="opacity-70">3:4</span>
             </div>
             <div className="p-4 flex-1 flex items-center justify-center">
-              {renderPortrait('', 'max-w-[310px]')}
+              {renderPortrait('', 'max-w-[230px] sm:max-w-[270px] lg:max-w-[300px]')}
             </div>
           </section>
         </div>
@@ -643,35 +667,33 @@ export function PortfolioPage() {
     if (theme.layoutVariant === 'swiss-folio') {
       return (
         <section className={`relative overflow-hidden ${c.heroCard}`}>
-          <div className="p-7 sm:p-10 lg:p-12 space-y-8">
-            {/* Full-Width Top Masthead */}
-            <div className={`pb-7 border-b ${c.divider} flex flex-col md:flex-row md:items-end justify-between gap-4`}>
-              <div className="space-y-2">
+          <div className="p-5 sm:p-7 md:p-9 lg:p-12 space-y-6 sm:space-y-8">
+            <div className={`pb-5 sm:pb-7 border-b ${c.divider} flex flex-col sm:flex-row sm:items-end justify-between gap-3`}>
+              <div className="space-y-2 min-w-0">
                 {renderMetaLine(false)}
                 <motion.h1
-                  initial={{ opacity: 0, y: 12 }}
+                  initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-                  className={`${c.displayFont} text-5xl sm:text-6xl lg:text-[68px] font-semibold tracking-tight leading-[0.98] ${c.heading}`}
+                  transition={{ duration: 0.36, ease: EASE_OUT_EXPO }}
+                  className={`${c.displayFont} text-[clamp(2rem,5vw,4.15rem)] font-semibold tracking-tight leading-[0.98] ${c.heading}`}
                 >
                   {header.fullName}
                 </motion.h1>
               </div>
               {header.academicFocus && (
-                <p className={`text-base sm:text-lg font-medium md:text-right ${c.accentText}`}>
+                <p className={`text-sm sm:text-base lg:text-lg font-medium sm:text-right sm:max-w-xs ${c.accentText}`}>
                   {header.academicFocus}
                 </p>
               )}
             </div>
 
-            {/* Asymmetric 2-Column Split Below */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-              <div className="lg:col-span-4 flex justify-center lg:justify-start">
-                {renderPortrait('', 'max-w-[280px]')}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-6 sm:gap-8 items-center">
+              <div className="sm:col-span-4 flex justify-center sm:justify-start">
+                {renderPortrait('', 'max-w-[220px] sm:max-w-[260px]')}
               </div>
-              <div className="lg:col-span-8 flex flex-col justify-between gap-7">
+              <div className="sm:col-span-8 flex flex-col justify-between gap-5 sm:gap-6 min-w-0">
                 {customBio && (
-                  <p className={`text-base sm:text-lg leading-relaxed max-w-2xl ${c.bodyText}`}>
+                  <p className={`text-sm sm:text-base lg:text-lg leading-relaxed max-w-2xl ${c.bodyText}`}>
                     {customBio}
                   </p>
                 )}
@@ -688,27 +710,27 @@ export function PortfolioPage() {
     return (
       <section className={`relative overflow-hidden ${c.heroCard}`}>
         {ambientGlow}
-        <div className="relative z-10 p-7 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-          <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
-            <div className="space-y-3">
+        <div className="relative z-10 p-5 sm:p-7 md:p-9 lg:p-12 grid grid-cols-1 sm:grid-cols-12 gap-6 sm:gap-7 lg:gap-10 items-center">
+          <div className="sm:col-span-7 flex flex-col justify-between space-y-5 min-w-0">
+            <div className="space-y-2.5 sm:space-y-3">
               {renderMetaLine(false)}
               <motion.h1
-                initial={{ opacity: 0, y: 12 }}
+                initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-                className={`${c.displayFont} text-4xl sm:text-5xl lg:text-[56px] font-semibold tracking-tight leading-[1.04] text-balance ${
+                transition={{ duration: 0.36, ease: EASE_OUT_EXPO }}
+                className={`${c.displayFont} text-[clamp(1.9rem,4.3vw,3.45rem)] font-semibold tracking-tight leading-[1.04] text-balance ${
                   heroIsDark ? 'text-white' : c.heading
                 }`}
               >
                 {header.fullName}
               </motion.h1>
               {header.academicFocus && (
-                <p className={`text-base sm:text-lg font-medium ${heroIsDark ? 'text-slate-200' : c.accentText}`}>
+                <p className={`text-sm sm:text-base lg:text-lg font-medium ${heroIsDark ? 'text-slate-200' : c.accentText}`}>
                   {header.academicFocus}
                 </p>
               )}
               {customBio && (
-                <p className={`text-sm max-w-xl line-clamp-2 ${heroIsDark ? 'text-slate-300/85' : c.bodyText}`}>
+                <p className={`text-xs sm:text-sm max-w-xl line-clamp-2 ${heroIsDark ? 'text-slate-300/85' : c.bodyText}`}>
                   {customBio}
                 </p>
               )}
@@ -718,8 +740,8 @@ export function PortfolioPage() {
             {renderActions(false)}
           </div>
 
-          <div className="lg:col-span-5 flex justify-center lg:justify-end">
-            {renderPortrait('', 'max-w-[330px]')}
+          <div className="sm:col-span-5 flex justify-center sm:justify-end">
+            {renderPortrait('', 'max-w-[230px] sm:max-w-[265px] lg:max-w-[330px]')}
           </div>
         </div>
       </section>
@@ -736,7 +758,7 @@ export function PortfolioPage() {
     if (layout === 'bento-collage') {
       return (
         <div
-          className="grid grid-cols-1 md:grid-cols-12 auto-rows-[220px] gap-5"
+          className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 auto-rows-[200px] sm:auto-rows-[210px] lg:auto-rows-[232px] gap-4 sm:gap-5"
           data-testid="portfolio-grid"
         >
           {entries.map((entry, idx) => {
@@ -1405,108 +1427,22 @@ export function PortfolioPage() {
         </AnimatePresence>
       </section>
 
-      {/* Official Verified Credential Lightbox Modal (Full Details on Click) */}
-      <AnimatedModal
-        open={Boolean(inspectEntry)}
+      {/* Multi-Photo Achievement Lightbox & Uploader Modal */}
+      <AchievementGalleryModal
+        entry={inspectEntry}
+        fallbackImgUrl={
+          inspectEntry
+            ? visualMap[inspectEntry.id] ??
+              getAchievementVisual(inspectEntry.categoryName, inspectEntry.title, 0)
+            : ''
+        }
+        theme={theme}
         onClose={() => setInspectEntry(null)}
-        ariaLabel="Official Verified Achievement Record"
-        maxWidth="max-w-xl"
-        dialogClassName="bg-transparent rounded-[24px] shadow-2xl"
-      >
-        {inspectEntry && (
-          <div className={`rounded-[24px] overflow-hidden ${c.modalSurface}`}>
-            {/* Full-bleed visual header inside lightbox */}
-            <div className="relative h-48 w-full overflow-hidden bg-slate-900">
-              <img
-                src={visualMap[inspectEntry.id] ?? getAchievementVisual(inspectEntry.categoryName, inspectEntry.title, 0)}
-                alt={inspectEntry.title}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/15"
-              />
-              <motion.button
-                type="button"
-                whileHover={{ rotate: 90 }}
-                whileTap={{ scale: 0.9 }}
-                transition={{ duration: 0.16 }}
-                aria-label="Close"
-                onClick={() => setInspectEntry(null)}
-                className="absolute top-4 right-4 w-9 h-9 rounded-xl border border-white/25 bg-black/45 backdrop-blur-sm flex items-center justify-center text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </motion.button>
-              <div className="absolute bottom-4 inset-x-6 space-y-1">
-                <p className={`${c.monoFont} text-[11px] text-white/80`}>
-                  {inspectEntry.categoryName} · {ACHIEVEMENT_LEVEL_LABELS[inspectEntry.achievementLevel]} · {inspectEntry.eventDate}
-                </p>
-                <h2 className={`${c.displayFont} text-2xl font-semibold text-white leading-snug`}>
-                  {inspectEntry.title}
-                </h2>
-              </div>
-            </div>
-
-            <div className="p-6 space-y-5">
-              {inspectEntry.outcomeSummary && (
-                <p className={`text-sm leading-relaxed p-4 ${c.callout} ${c.bodyText}`}>
-                  {inspectEntry.outcomeSummary}
-                </p>
-              )}
-
-              <div
-                className={`p-3.5 rounded-2xl border flex items-center gap-3 ${
-                  theme.isDark
-                    ? 'bg-emerald-950/50 border-emerald-500/30 text-emerald-300'
-                    : 'bg-[#ECFDF3] border-[#0F6E43]/25 text-[#0F6E43]'
-                }`}
-              >
-                <motion.div
-                  initial={{ scale: 1.25, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={SPRING_BOUNCY}
-                  className="w-9 h-9 rounded-xl bg-[#0F6E43] text-white flex items-center justify-center shrink-0"
-                >
-                  <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                </motion.div>
-                <div className="text-xs">
-                  <p className="font-semibold">{inspectEntry.provenanceLabel}</p>
-                  <p className="opacity-85 mt-0.5">
-                    {inspectEntry.verifierName} ·{' '}
-                    <span className={`${c.monoFont} tabular-nums`}>
-                      {inspectEntry.verificationTimestamp.slice(0, 10)}
-                    </span>
-                  </p>
-                </div>
-              </div>
-
-              <div className={`pt-4 border-t flex items-center justify-between gap-3 ${c.divider}`}>
-                <button
-                  type="button"
-                  onClick={handleExportPdf}
-                  disabled={exporting}
-                  className={`text-xs font-semibold hover:underline inline-flex items-center gap-1.5 cursor-pointer ${c.accentText}`}
-                >
-                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                  Transcript PDF
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInspectEntry(null)}
-                  className={`h-9 px-4 text-xs font-medium rounded-xl border transition-colors cursor-pointer ${
-                    theme.isDark
-                      ? 'border-white/20 text-white hover:bg-white/10'
-                      : 'border-[#CFD5E0] bg-white text-[#18191F] hover:border-[#18191F]'
-                  }`}
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </AnimatedModal>
+        canEdit={isOwnStudentView}
+        onGalleryUpdated={handleGalleryUpdated}
+        onExportPdf={handleExportPdf}
+        exportingPdf={exporting}
+      />
 
       {/* Pending Submissions Slide-Over Drawer (Student Only) */}
       <AnimatedDrawer
@@ -1587,13 +1523,28 @@ export function PortfolioPage() {
         </div>
       </AnimatedDrawer>
 
-      {/* Portfolio Studio Modal */}
+      {/* Portfolio Studio & Share QR Modals */}
       {isOwnStudentView && (
-        <ThemeSettingsModal
-          open={studioOpen}
-          onClose={() => setStudioOpen(false)}
-          initialTab={studioInitialTab}
-        />
+        <>
+          <ThemeSettingsModal
+            open={studioOpen}
+            onClose={() => setStudioOpen(false)}
+            initialTab={studioInitialTab}
+          />
+          <SharePortfolioModal
+            open={shareOpen}
+            onClose={() => setShareOpen(false)}
+            studentName={header.fullName}
+            rollNumber={header.rollNumber}
+            shareToken={header.shareToken ?? null}
+            shareEnabled={Boolean(header.shareEnabled)}
+            onShareStateChange={(next) =>
+              setHeader((prev) =>
+                prev ? { ...prev, shareToken: next.shareToken, shareEnabled: next.shareEnabled } : prev
+              )
+            }
+          />
+        </>
       )}
     </motion.div>
   );
@@ -1623,10 +1574,10 @@ function PhotoCollageTile({
   const c = theme.classes;
   return (
     <motion.article
-      initial={{ opacity: 0, y: 18, scale: 0.98 }}
+      initial={{ opacity: 0, y: 14, scale: 0.985 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.42, delay: Math.min(index * 0.06, 0.3), ease: EASE_OUT_EXPO }}
-      whileHover={{ y: -5 }}
+      transition={{ duration: 0.34, delay: Math.min(index * 0.045, 0.24), ease: EASE_OUT_EXPO }}
+      whileHover={{ y: -4 }}
       whileTap={{ scale: 0.99 }}
       onClick={onSelect}
       className={`group relative cursor-pointer overflow-hidden bg-[#121520] ${
@@ -1637,39 +1588,47 @@ function PhotoCollageTile({
         src={imgUrl}
         alt={entry.title}
         referrerPolicy="no-referrer"
-        className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
+        className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.05]"
       />
       {/* Measured contrast scrim for guaranteed WCAG AA white text legibility */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/10 transition-opacity duration-300 group-hover:from-black/90"
+        className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/10 transition-opacity duration-300 group-hover:from-black/92"
       />
 
-      {/* Minimal Top Bar: Verified Shield + Year */}
-      <div className="relative z-10 p-4 sm:p-5 flex items-center justify-between text-white/90">
+      {/* Minimal Top Bar: Verified Shield + Photo Count + Year */}
+      <div className="relative z-10 p-3.5 sm:p-5 flex items-center justify-between text-white/90">
         <span className="w-8 h-8 rounded-full bg-black/45 backdrop-blur-sm border border-white/15 flex items-center justify-center">
           <ShieldCheck className="w-4 h-4 text-[#34D399]" aria-hidden="true" />
         </span>
-        <span className={`${c.monoFont} text-[11px] px-2.5 py-1 rounded-lg bg-black/45 backdrop-blur-sm tabular-nums`}>
-          {getYearShort(entry.eventDate)}
-        </span>
+        <div className="flex items-center gap-1.5">
+          {(entry.galleryUrls?.length ?? 0) > 1 && (
+            <span className={`${c.monoFont} text-[11px] px-2 py-1 rounded-lg bg-black/45 backdrop-blur-sm inline-flex items-center gap-1 tabular-nums`}>
+              <Layers className="w-3 h-3" aria-hidden="true" />
+              {entry.galleryUrls.length}
+            </span>
+          )}
+          <span className={`${c.monoFont} text-[11px] px-2.5 py-1 rounded-lg bg-black/45 backdrop-blur-sm tabular-nums`}>
+            {getYearShort(entry.eventDate)}
+          </span>
+        </div>
       </div>
 
       {/* Minimal Bottom Caption */}
-      <div className="absolute bottom-0 inset-x-0 z-10 p-5 sm:p-6 flex items-end justify-between gap-3">
+      <div className="absolute bottom-0 inset-x-0 z-10 p-4 sm:p-6 flex items-end justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <p className={`${c.monoFont} text-[11px] text-white/80 tracking-wide`}>
             {entry.categoryName}
           </p>
           <h3
             className={`${c.displayFont} ${
-              isLarge ? 'text-2xl sm:text-3xl' : 'text-lg sm:text-xl'
+              isLarge ? 'text-xl sm:text-3xl' : 'text-base sm:text-xl'
             } font-semibold text-white leading-snug line-clamp-2 text-balance`}
           >
             {entry.title}
           </h3>
         </div>
-        <span className="w-9 h-9 rounded-full bg-white/15 group-hover:bg-white text-white group-hover:text-[#121520] backdrop-blur-sm flex items-center justify-center shrink-0 transition-colors duration-200">
+        <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/15 group-hover:bg-white text-white group-hover:text-[#121520] backdrop-blur-sm flex items-center justify-center shrink-0 transition-colors duration-200">
           <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
         </span>
       </div>
