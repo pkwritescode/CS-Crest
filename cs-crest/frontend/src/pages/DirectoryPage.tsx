@@ -71,10 +71,10 @@ export function DirectoryPage() {
       </RevealBlock>
 
       {/* Search & Cohort Filter Bar */}
-      <RevealBlock delay={0.05} direction="up" distance={12}>
-        <section className="crest-box p-4 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <div className="md:col-span-4 relative">
+      <RevealBlock delay={0.04} direction="up" distance={10}>
+        <section className="crest-box p-4 space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+            <div className="sm:col-span-2 lg:col-span-4 relative">
               <label htmlFor="dir-search" className="sr-only">
                 Search students
               </label>
@@ -88,16 +88,16 @@ export function DirectoryPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search name, roll number, focus..."
-                className="w-full h-9 pl-9 pr-3 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                className="w-full h-9 pl-9 pr-3 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
               />
             </div>
 
-            <div className="md:col-span-2">
+            <div className="lg:col-span-2">
               <select
                 aria-label="Filter by grade"
                 value={grade}
                 onChange={(e) => setGrade(e.target.value)}
-                className="w-full h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                className="w-full h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
               >
                 <option value="">All Grades</option>
                 <option value="Grade 9">Grade 9</option>
@@ -107,12 +107,12 @@ export function DirectoryPage() {
               </select>
             </div>
 
-            <div className="md:col-span-2">
+            <div className="lg:col-span-2">
               <select
                 aria-label="Filter by section"
                 value={section}
                 onChange={(e) => setSection(e.target.value)}
-                className="w-full h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                className="w-full h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
               >
                 <option value="">All Sections</option>
                 <option value="A">Section A</option>
@@ -121,12 +121,12 @@ export function DirectoryPage() {
               </select>
             </div>
 
-            <div className="md:col-span-2">
+            <div className="lg:col-span-2">
               <select
                 aria-label="Filter by house"
                 value={house}
                 onChange={(e) => setHouse(e.target.value)}
-                className="w-full h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                className="w-full h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
               >
                 <option value="">All Houses</option>
                 <option value="Orion House">Orion House</option>
@@ -136,12 +136,12 @@ export function DirectoryPage() {
               </select>
             </div>
 
-            <div className="md:col-span-2">
+            <div className="lg:col-span-2">
               <select
                 aria-label="Filter verified count by academic year"
                 value={yearId}
                 onChange={(e) => setYearId(e.target.value)}
-                className="w-full h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                className="w-full h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
               >
                 <option value="">All Academic Years</option>
                 {academicYears.map((y) => (
@@ -159,7 +159,7 @@ export function DirectoryPage() {
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
                 className="flex justify-end overflow-hidden"
               >
                 <button
@@ -178,16 +178,16 @@ export function DirectoryPage() {
       <AnimatedBanner
         show={Boolean(error)}
         role="alert"
-        className="p-3.5 rounded-[3px] border border-[#B42318]/30 bg-[#FEF3F2] text-sm text-[#B42318]"
+        className="p-3.5 rounded-xl border border-[#B42318]/30 bg-[#FEF3F2] text-sm text-[#B42318]"
       >
         {error}
       </AnimatedBanner>
 
       {/* High-Density Student Directory Table */}
-      <RevealBlock delay={0.1} direction="up" distance={16}>
+      <RevealBlock delay={0.08} direction="up" distance={12}>
         <section className="crest-box overflow-hidden">
-          <TopAccentLine delay={0.14} />
-          <div className="px-6 py-3.5 bg-[#F8F9FB] border-b border-[#E5E8EE] flex items-center justify-between">
+          <TopAccentLine delay={0.1} />
+          <div className="px-5 sm:px-6 py-3.5 bg-[#F8F9FB] border-b border-[#E5E8EE] flex items-center justify-between">
             <h2 className="font-sans text-sm font-semibold text-[#18191F]">Enrolled Students</h2>
             <span className="text-xs font-mono text-slate-600 tabular-nums">
               <AnimatedCounter value={students.length} />{' '}
@@ -197,10 +197,10 @@ export function DirectoryPage() {
 
           {loading ? (
             <div className="p-6 space-y-3">
-              <div className="h-11 rounded-[3px] crest-shimmer" />
-              <div className="h-11 rounded-[3px] crest-shimmer" />
-              <div className="h-11 rounded-[3px] crest-shimmer" />
-              <div className="h-11 rounded-[3px] crest-shimmer" />
+              <div className="h-11 rounded-xl crest-shimmer" />
+              <div className="h-11 rounded-xl crest-shimmer" />
+              <div className="h-11 rounded-xl crest-shimmer" />
+              <div className="h-11 rounded-xl crest-shimmer" />
             </div>
           ) : students.length === 0 ? (
             <motion.div
@@ -215,61 +215,77 @@ export function DirectoryPage() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[#E5E8EE] bg-[#F8F9FB] text-xs font-semibold text-slate-600">
-                    <th className="py-3 px-6">Roll No</th>
-                    <th className="py-3 px-4">Student Name</th>
+                    <th className="py-3 px-5 sm:px-6">Roll No</th>
+                    <th className="py-3 px-4">Student</th>
                     <th className="py-3 px-4">Grade & Section</th>
                     <th className="py-3 px-4">House</th>
                     <th className="py-3 px-4">Academic Focus</th>
-                    <th className="py-3 px-4 text-right">Verified Count</th>
-                    <th className="py-3 px-6 text-right">Portfolio</th>
+                    <th className="py-3 px-4 text-right">Verified</th>
+                    <th className="py-3 px-5 sm:px-6 text-right">Portfolio</th>
                   </tr>
                 </thead>
                 <tbody key={filterKey} className="divide-y divide-[#E5E8EE] text-sm">
-                  {students.map((s, idx) => (
-                    <motion.tr
-                      key={s.userId}
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{
-                        duration: 0.3,
-                        delay: Math.min(idx * 0.035, 0.35),
-                        ease: EASE_OUT_EXPO,
-                      }}
-                      className="group hover:bg-[#F5F7FF]/70 transition-colors"
-                    >
-                      <td className="py-3 px-6 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                        {s.rollNumber}
-                      </td>
-                      <td className="py-3 px-4">
-                        <p className="font-medium text-[#18191F]">{s.fullName}</p>
-                        <p className="text-xs text-slate-500">{s.email}</p>
-                      </td>
-                      <td className="py-3 px-4 text-xs text-slate-700 whitespace-nowrap">
-                        {s.grade} · Section {s.section}
-                      </td>
-                      <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">
-                        {s.house || '—'}
-                      </td>
-                      <td className="py-3 px-4 text-xs text-slate-600 max-w-[240px] truncate">
-                        {s.academicFocus || '—'}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-sm font-semibold text-[#18191F] tabular-nums">
-                        {s.verifiedCount}
-                      </td>
-                      <td className="py-3 px-6 text-right whitespace-nowrap">
-                        <Link
-                          to={`/portfolio/${s.userId}`}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#2E3FD1] hover:underline"
-                        >
-                          View Portfolio
-                          <ArrowRight
-                            className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1"
-                            aria-hidden="true"
-                          />
-                        </Link>
-                      </td>
-                    </motion.tr>
-                  ))}
+                  {students.map((s, idx) => {
+                    const mono = s.fullName
+                      .split(' ')
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((p) => p[0])
+                      .join('')
+                      .toUpperCase();
+                    return (
+                      <motion.tr
+                        key={s.userId}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{
+                          duration: 0.24,
+                          delay: Math.min(idx * 0.028, 0.25),
+                          ease: EASE_OUT_EXPO,
+                        }}
+                        className="group hover:bg-[#F5F7FF]/75 transition-colors"
+                      >
+                        <td className="py-3 px-5 sm:px-6 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                          {s.rollNumber}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-3 min-w-[180px]">
+                            <span className="w-8 h-8 rounded-lg bg-[#EEF2FF] border border-[#CFD8EE] text-[#2E3FD1] text-[11px] font-mono font-semibold flex items-center justify-center shrink-0">
+                              {mono}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="font-medium text-[#18191F] truncate">{s.fullName}</p>
+                              <p className="text-xs text-slate-500 truncate">{s.email}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-xs text-slate-700 whitespace-nowrap">
+                          {s.grade} · Section {s.section}
+                        </td>
+                        <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">
+                          {s.house || '—'}
+                        </td>
+                        <td className="py-3 px-4 text-xs text-slate-600 max-w-[220px] truncate">
+                          {s.academicFocus || '—'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono text-sm font-semibold text-[#18191F] tabular-nums">
+                          {s.verifiedCount}
+                        </td>
+                        <td className="py-3 px-5 sm:px-6 text-right whitespace-nowrap">
+                          <Link
+                            to={`/portfolio/${s.userId}`}
+                            className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-transparent group-hover:border-[#CFD8EE] group-hover:bg-white text-xs font-medium text-[#2E3FD1] transition-all"
+                          >
+                            View
+                            <ArrowRight
+                              className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
+                              aria-hidden="true"
+                            />
+                          </Link>
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

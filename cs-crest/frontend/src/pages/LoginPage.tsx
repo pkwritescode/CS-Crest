@@ -14,24 +14,17 @@ import {
 } from '../components/motion/MotionPrimitives.tsx';
 import type { UserRole } from '../types/crest.ts';
 
-const ROLE_DESCRIPTIONS: Record<UserRole, { label: string; summary: string }> = {
-  STUDENT: {
-    label: 'Student',
-    summary: 'Portfolio & submissions',
-  },
-  TEACHER: {
-    label: 'Faculty',
-    summary: 'OD rosters & verification',
-  },
-  ADMIN: {
-    label: 'Admin',
-    summary: 'Routing & audit log',
-  },
-  REVIEWER: {
-    label: 'Reviewer',
-    summary: 'Student directory & transcripts',
-  },
-};
+function getPersonaInfo(role: UserRole, canReviewQueue?: boolean): { label: string; summary: string } {
+  if (role === 'STUDENT') {
+    return { label: 'Student', summary: 'Portfolio & submissions' };
+  }
+  if (role === 'TEACHER') {
+    return canReviewQueue
+      ? { label: 'Faculty · Verifier', summary: 'On-Duty, directory & review queue' }
+      : { label: 'Faculty', summary: 'On-Duty & student directory' };
+  }
+  return { label: 'Admin', summary: 'Queue access, routing & audit log' };
+}
 
 const PILLARS = [
   {
@@ -45,8 +38,8 @@ const PILLARS = [
     icon: FileCheck2,
     iconColor: 'text-[#8C98FF]',
     boxBg: 'bg-[#6E7BFF]/12 border-[#6E7BFF]/30',
-    title: 'Automated Routing',
-    body: 'Department-matched review with documentary evidence.',
+    title: 'Delegated Review Queue',
+    body: 'All faculty run On-Duty; designated reviewers verify entries.',
   },
   {
     icon: Lock,
@@ -67,7 +60,7 @@ export function LoginPage() {
     const signedIn = await signInWithGoogle();
     setBusyKey(null);
     if (signedIn) {
-      navigate(getDefaultRouteForRole(signedIn.role));
+      navigate(getDefaultRouteForRole(signedIn.role, signedIn.canReviewQueue));
     }
   };
 
@@ -76,77 +69,77 @@ export function LoginPage() {
     const signedIn = await signInAsPersona(email);
     setBusyKey(null);
     if (signedIn) {
-      navigate(getDefaultRouteForRole(signedIn.role));
+      navigate(getDefaultRouteForRole(signedIn.role, signedIn.canReviewQueue));
     }
   };
 
   return (
     <div className="min-h-screen crest-canvas flex flex-col">
-      <motion.header
-        initial={{ opacity: 0, y: -12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
-        className="bg-[#15171E] border-b border-[#2A2D39] text-white shadow-[0_4px_20px_-6px_rgba(0,0,0,0.28)]"
-      >
-        <div className="max-w-[1240px] mx-auto px-6 h-15 flex items-center justify-between">
+      {/* Matching Floating Architectural Top Bar */}
+      <div className="sticky top-0 z-30 px-3 sm:px-6 pt-3">
+        <motion.header
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, ease: EASE_OUT_EXPO }}
+          className="max-w-[1240px] mx-auto h-14 px-4 rounded-2xl bg-white/86 backdrop-blur-xl border border-[#CFD8EE] shadow-[0_12px_30px_-14px_rgba(24,34,72,0.18),inset_0_1px_0_rgba(255,255,255,0.85)] flex items-center justify-between"
+        >
           <div className="flex items-center gap-2.5">
             <motion.span
-              whileHover={{ scale: 1.08 }}
+              whileHover={{ scale: 1.07, rotate: -3 }}
               transition={SPRING_SNAPPY}
-              className="w-7 h-7 rounded-[3px] bg-[#2E3FD1] text-white flex items-center justify-center shadow-[0_2px_10px_rgba(46,63,209,0.45)]"
+              className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#2E3FD1] to-[#4A5BF0] text-white flex items-center justify-center shadow-[0_4px_14px_-2px_rgba(46,63,209,0.5)]"
             >
               <ShieldCheck className="w-4 h-4" aria-hidden="true" />
             </motion.span>
-            <span className="font-display text-lg font-semibold tracking-tight">
+            <span className="font-display text-[17px] font-semibold tracking-tight text-[#18191F]">
               CS Crest
             </span>
           </div>
-          <span className="text-xs font-mono text-slate-400">
+          <span className="hidden sm:inline text-xs font-mono text-slate-500">
             cscrest.institutional.edu
           </span>
-        </div>
-      </motion.header>
+        </motion.header>
+      </div>
 
-      <main className="flex-1 max-w-[1240px] w-full mx-auto px-6 py-10 lg:py-14 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+      <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 sm:px-6 py-6 sm:py-10 lg:py-12 grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8 items-stretch">
         {/* Left: Deep Obsidian Architectural Mandate Panel */}
         <motion.section
-          initial={{ opacity: 0, x: -20, filter: 'blur(3px)' }}
+          initial={{ opacity: 0, x: -16, filter: 'blur(2.5px)' }}
           animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-          transition={{ duration: 0.56, ease: EASE_OUT_EXPO }}
-          className="lg:col-span-6 crest-dark-grid text-white rounded-[3px] border border-[#2C3040] overflow-hidden flex flex-col justify-between shadow-[0_18px_40px_-16px_rgba(15,17,24,0.5)]"
+          transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
+          className="md:col-span-5 lg:col-span-6 crest-dark-grid text-white rounded-2xl border border-[#2C3040] overflow-hidden flex flex-col justify-between shadow-[0_18px_40px_-16px_rgba(15,17,24,0.5)]"
         >
-          <TopAccentLine color="bg-gradient-to-r from-[#2E3FD1] via-[#6E7BFF] to-[#2E3FD1]" delay={0.14} />
+          <TopAccentLine color="bg-gradient-to-r from-[#2E3FD1] via-[#6E7BFF] to-[#2E3FD1]" delay={0.1} />
 
-          {/* Subtle drifting atmospheric ambient glow */}
           <div
             aria-hidden="true"
             className="crest-ambient-orb pointer-events-none absolute -top-24 -left-16 w-80 h-80 rounded-full bg-[#2E3FD1]/25 blur-3xl"
           />
 
-          <div className="relative z-10 p-8 sm:p-10 flex-1 flex flex-col justify-between gap-10">
+          <div className="relative z-10 p-6 sm:p-8 lg:p-10 flex-1 flex flex-col justify-between gap-8 lg:gap-10">
             <div className="space-y-3">
               <motion.p
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.44, delay: 0.12, ease: EASE_OUT_EXPO }}
+                transition={{ duration: 0.34, delay: 0.08, ease: EASE_OUT_EXPO }}
                 className="text-xs font-mono font-medium tracking-wide text-[#93A0FF]"
               >
                 CS Crest
               </motion.p>
               <motion.h1
-                initial={{ opacity: 0, y: 16 }}
+                initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.54, delay: 0.18, ease: EASE_OUT_EXPO }}
-                className="font-display text-3xl sm:text-4xl font-semibold text-white leading-tight text-balance"
+                transition={{ duration: 0.42, delay: 0.14, ease: EASE_OUT_EXPO }}
+                className="font-display text-[clamp(1.75rem,3.4vw,2.6rem)] font-semibold text-white leading-[1.08] text-balance"
               >
                 Verified student records, built to last.
               </motion.h1>
             </div>
 
             <StaggerContainer
-              delayChildren={0.32}
-              staggerDelay={0.09}
-              className="border-t border-[#2E3242] pt-6 space-y-5"
+              delayChildren={0.22}
+              staggerDelay={0.07}
+              className="border-t border-[#2E3242] pt-6 space-y-4 sm:space-y-5"
             >
               {PILLARS.map((pillar) => {
                 const Icon = pillar.icon;
@@ -154,7 +147,7 @@ export function LoginPage() {
                   <StaggerItem key={pillar.title}>
                     <div className="group flex items-start gap-3.5">
                       <span
-                        className={`w-8 h-8 rounded-[3px] border flex items-center justify-center shrink-0 mt-0.5 transition-transform duration-200 group-hover:scale-105 ${pillar.boxBg}`}
+                        className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 transition-transform duration-200 group-hover:scale-105 ${pillar.boxBg}`}
                       >
                         <Icon className={`w-4 h-4 ${pillar.iconColor}`} aria-hidden="true" />
                       </span>
@@ -174,21 +167,21 @@ export function LoginPage() {
           </div>
         </motion.section>
 
-        {/* Right: Crisp 3px Institutional Sign-In Box */}
+        {/* Right: Kotlin-Style Rounded Sign-In Box */}
         <motion.section
-          initial={{ opacity: 0, x: 20, filter: 'blur(3px)' }}
+          initial={{ opacity: 0, x: 16, filter: 'blur(2.5px)' }}
           animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-          transition={{ duration: 0.56, delay: 0.08, ease: EASE_OUT_EXPO }}
-          className="lg:col-span-6 flex"
+          transition={{ duration: 0.42, delay: 0.06, ease: EASE_OUT_EXPO }}
+          className="md:col-span-7 lg:col-span-6 flex"
         >
           <div className="w-full crest-box overflow-hidden flex flex-col">
-            <TopAccentLine delay={0.2} />
-            <div className="p-7 sm:p-9 flex-1 flex flex-col justify-between gap-6">
-              <div className="space-y-6">
+            <TopAccentLine delay={0.14} />
+            <div className="p-6 sm:p-8 lg:p-9 flex-1 flex flex-col justify-between gap-6">
+              <div className="space-y-5">
                 <motion.div
-                  initial={{ opacity: 0, y: 12 }}
+                  initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.42, delay: 0.16, ease: EASE_OUT_EXPO }}
+                  transition={{ duration: 0.32, delay: 0.12, ease: EASE_OUT_EXPO }}
                 >
                   <h2 className="font-display text-2xl font-semibold text-[#18191F]">
                     Sign in
@@ -205,9 +198,9 @@ export function LoginPage() {
 
                 <motion.button
                   type="button"
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.4, delay: 0.22, ease: EASE_OUT_EXPO }}
+                  transition={{ duration: 0.32, delay: 0.16, ease: EASE_OUT_EXPO }}
                   whileTap={{ scale: 0.985 }}
                   onClick={handleGoogleLogin}
                   disabled={busyKey !== null}
@@ -226,26 +219,26 @@ export function LoginPage() {
                 </div>
 
                 <StaggerContainer
-                  delayChildren={0.28}
-                  staggerDelay={0.065}
+                  delayChildren={0.2}
+                  staggerDelay={0.05}
                   className="space-y-2.5"
                 >
                   {personas.map((persona) => {
-                    const info = ROLE_DESCRIPTIONS[persona.role];
+                    const info = getPersonaInfo(persona.role, persona.canReviewQueue);
                     const isLoading = busyKey === persona.email;
                     return (
                       <StaggerItem key={persona.id}>
                         <motion.button
                           type="button"
-                          whileHover={{ x: 4 }}
+                          whileHover={{ x: 3 }}
                           whileTap={{ scale: 0.99 }}
-                          transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+                          transition={SPRING_SNAPPY}
                           onClick={() => handlePersonaLogin(persona.email)}
                           disabled={busyKey !== null}
-                          className="group w-full text-left p-3.5 rounded-[3px] border border-[#D9DDE5] bg-[#FAFBFD] hover:border-[#2E3FD1] hover:bg-white hover:shadow-[0_6px_18px_-8px_rgba(46,63,209,0.22)] transition-all duration-200 flex items-center justify-between gap-4 disabled:opacity-60 cursor-pointer"
+                          className="group w-full text-left p-3.5 rounded-xl border border-[#CFD8EE] bg-[#F8FAFF] hover:border-[#2E3FD1] hover:bg-white hover:shadow-[0_8px_20px_-10px_rgba(46,63,209,0.26)] transition-all duration-200 flex items-center justify-between gap-4 disabled:opacity-60 cursor-pointer"
                         >
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2 text-sm font-semibold text-[#18191F] group-hover:text-[#2E3FD1] transition-colors">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold text-[#18191F] group-hover:text-[#2E3FD1] transition-colors">
                               <span>{info.label}</span>
                               <span className="text-slate-300" aria-hidden="true">
                                 ·

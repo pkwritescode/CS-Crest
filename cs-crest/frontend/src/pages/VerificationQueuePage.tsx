@@ -219,7 +219,7 @@ export function VerificationQueuePage() {
       <AnimatedBanner
         show={Boolean(feedback)}
         role={feedback?.type === 'error' ? 'alert' : 'status'}
-        className={`p-3.5 rounded-[3px] border text-sm flex items-center gap-2 ${
+        className={`p-3.5 rounded-xl border text-sm flex items-center gap-2 ${
           feedback?.type === 'error'
             ? 'border-[#B42318]/30 bg-[#FEF3F2] text-[#B42318]'
             : 'border-[#0F6E43]/30 bg-[#ECFDF3] text-[#0F6E43]'
@@ -253,7 +253,7 @@ export function VerificationQueuePage() {
                   aria-label="Filter queue by category"
                   value={categoryFilter}
                   onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="h-8 px-2 text-xs border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                  className="h-8 px-2 text-xs border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                 >
                   <option value="">All Categories</option>
                   {categories.map((c) => (
@@ -269,7 +269,7 @@ export function VerificationQueuePage() {
                   onChange={(e) =>
                     setSortOrder(e.target.value as 'oldest_first' | 'newest_first')
                   }
-                  className="h-8 px-2 text-xs border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                  className="h-8 px-2 text-xs border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                 >
                   <option value="oldest_first">Oldest First (SLA)</option>
                   <option value="newest_first">Newest First</option>
@@ -280,9 +280,9 @@ export function VerificationQueuePage() {
             <div className="divide-y divide-[#E5E8EE] max-h-[620px] overflow-y-auto">
               {loading ? (
                 <div className="p-4 space-y-3">
-                  <div className="h-16 rounded-[3px] crest-shimmer" />
-                  <div className="h-16 rounded-[3px] crest-shimmer" />
-                  <div className="h-16 rounded-[3px] crest-shimmer" />
+                  <div className="h-16 rounded-xl crest-shimmer" />
+                  <div className="h-16 rounded-xl crest-shimmer" />
+                  <div className="h-16 rounded-xl crest-shimmer" />
                 </div>
               ) : items.length === 0 ? (
                 <motion.div
@@ -436,7 +436,7 @@ export function VerificationQueuePage() {
                               type="button"
                               aria-label="Zoom out evidence"
                               onClick={() => setZoomPct((z) => Math.max(50, z - 25))}
-                              className="w-8 h-8 rounded-[3px] border border-[#CFD5E0] bg-white flex items-center justify-center text-[#18191F] hover:border-[#18191F] transition-colors cursor-pointer"
+                              className="w-8 h-8 rounded-xl border border-[#CFD5E0] bg-white flex items-center justify-center text-[#18191F] hover:border-[#18191F] transition-colors cursor-pointer"
                             >
                               <ZoomOut className="w-3.5 h-3.5" />
                             </button>
@@ -447,7 +447,7 @@ export function VerificationQueuePage() {
                               type="button"
                               aria-label="Zoom in evidence"
                               onClick={() => setZoomPct((z) => Math.min(200, z + 25))}
-                              className="w-8 h-8 rounded-[3px] border border-[#CFD5E0] bg-white flex items-center justify-center text-[#18191F] hover:border-[#18191F] transition-colors cursor-pointer"
+                              className="w-8 h-8 rounded-xl border border-[#CFD5E0] bg-white flex items-center justify-center text-[#18191F] hover:border-[#18191F] transition-colors cursor-pointer"
                             >
                               <ZoomIn className="w-3.5 h-3.5" />
                             </button>
@@ -455,7 +455,7 @@ export function VerificationQueuePage() {
                               type="button"
                               aria-label="Fit evidence to width"
                               onClick={() => setZoomPct(100)}
-                              className="w-8 h-8 rounded-[3px] border border-[#CFD5E0] bg-white flex items-center justify-center text-[#18191F] hover:border-[#18191F] transition-colors cursor-pointer"
+                              className="w-8 h-8 rounded-xl border border-[#CFD5E0] bg-white flex items-center justify-center text-[#18191F] hover:border-[#18191F] transition-colors cursor-pointer"
                             >
                               <Maximize2 className="w-3.5 h-3.5" />
                             </button>
@@ -463,9 +463,9 @@ export function VerificationQueuePage() {
                         )}
                       </div>
 
-                      <div className="border border-[#D9DDE5] rounded-[3px] bg-[#F8F9FB] p-4 space-y-3">
+                      <div className="border border-[#D9DDE5] rounded-xl bg-[#F8F9FB] p-4 space-y-3">
                         {loadingEvidence ? (
-                          <div className="h-32 rounded-[2px] crest-shimmer" />
+                          <div className="h-32 rounded-lg crest-shimmer" />
                         ) : (
                           <>
                             {evidence?.signedUrl && evidence.mimeType === 'application/pdf' && (
@@ -473,7 +473,7 @@ export function VerificationQueuePage() {
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 transition={{ duration: 0.3 }}
-                                className="border border-[#D9DDE5] bg-white rounded-[2px] overflow-hidden"
+                                className="border border-[#D9DDE5] bg-white rounded-lg overflow-hidden"
                               >
                                 <iframe
                                   title="Uploaded Certificate PDF"
@@ -485,7 +485,7 @@ export function VerificationQueuePage() {
                             )}
 
                             {evidence?.signedUrl && evidence.mimeType?.startsWith('image/') && (
-                              <div className="border border-[#D9DDE5] bg-white rounded-[2px] overflow-auto max-h-96 p-3 flex justify-center">
+                              <div className="border border-[#D9DDE5] bg-white rounded-lg overflow-auto max-h-96 p-3 flex justify-center">
                                 <motion.img
                                   src={evidence.signedUrl}
                                   alt={`Submitted certificate for ${selectedItem.title}`}
@@ -499,7 +499,7 @@ export function VerificationQueuePage() {
                             )}
 
                             {evidence?.externalUrl && (
-                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-white border border-[#D9DDE5] rounded-[3px] p-3.5 hover:border-[#2E3FD1]/50 transition-colors">
+                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-white border border-[#D9DDE5] rounded-xl p-3.5 hover:border-[#2E3FD1]/50 transition-colors">
                                 <div className="flex items-start gap-2.5 min-w-0">
                                   <FileText
                                     className="w-4 h-4 text-[#2E3FD1] shrink-0 mt-0.5"
@@ -518,7 +518,7 @@ export function VerificationQueuePage() {
                                   href={evidence.externalUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-[#CFD5E0] text-xs font-medium text-[#2E3FD1] hover:border-[#2E3FD1] hover:bg-[#F5F7FF] whitespace-nowrap shrink-0 transition-colors"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#CFD5E0] text-xs font-medium text-[#2E3FD1] hover:border-[#2E3FD1] hover:bg-[#F5F7FF] whitespace-nowrap shrink-0 transition-colors"
                                 >
                                   Inspect Official Link
                                   <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -527,9 +527,8 @@ export function VerificationQueuePage() {
                             )}
 
                             {!evidence?.signedUrl && !evidence?.externalUrl && (
-                              <p className="text-xs text-[#B42318] inline-flex items-center gap-1.5">
-                                <ShieldAlert className="w-4 h-4" />
-                                No verifiable documentary proof attached.
+                              <p className="text-xs text-slate-500">
+                                No documentary proof attached (optional).
                               </p>
                             )}
                           </>
@@ -552,7 +551,7 @@ export function VerificationQueuePage() {
                           value={approveRemarks}
                           onChange={(e) => setApproveRemarks(e.target.value)}
                           placeholder="e.g., Confirmed against official organizer award list."
-                          className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                          className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
                         />
                       </div>
 
@@ -563,7 +562,7 @@ export function VerificationQueuePage() {
                           type="button"
                           disabled={actionBusy}
                           onClick={() => submitDecision('APPROVE', approveRemarks)}
-                          className="h-10 px-4 rounded-[3px] bg-[#0F6E43] hover:bg-[#0B5634] text-white text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-60 transition-colors cursor-pointer shadow-xs"
+                          className="h-10 px-4 rounded-xl bg-[#0F6E43] hover:bg-[#0B5634] text-white text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-60 transition-colors cursor-pointer shadow-xs"
                         >
                           <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                           Approve & Publish
@@ -579,7 +578,7 @@ export function VerificationQueuePage() {
                             setModalRemarks('');
                             setModalError(null);
                           }}
-                          className="h-10 px-4 rounded-[3px] border border-[#B45309] text-[#B45309] hover:bg-[#FFFBEB] text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-60 transition-colors cursor-pointer"
+                          className="h-10 px-4 rounded-xl border border-[#B45309] text-[#B45309] hover:bg-[#FFFBEB] text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-60 transition-colors cursor-pointer"
                         >
                           <MessageSquareWarning className="w-4 h-4" aria-hidden="true" />
                           Request Clarification
@@ -595,7 +594,7 @@ export function VerificationQueuePage() {
                             setModalRemarks('');
                             setModalError(null);
                           }}
-                          className="h-10 px-4 rounded-[3px] border border-[#B42318] text-[#B42318] hover:bg-[#FEF3F2] text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-60 transition-colors cursor-pointer"
+                          className="h-10 px-4 rounded-xl border border-[#B42318] text-[#B42318] hover:bg-[#FEF3F2] text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-60 transition-colors cursor-pointer"
                         >
                           <XCircle className="w-4 h-4" aria-hidden="true" />
                           Reject
@@ -612,7 +611,7 @@ export function VerificationQueuePage() {
                             aria-label="Reassign category"
                             value={reassignCategoryId}
                             onChange={(e) => setReassignCategoryId(e.target.value)}
-                            className="h-9 px-2.5 text-xs border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                            className="h-9 px-2.5 text-xs border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                           >
                             {categories.map((c) => (
                               <option key={c.id} value={c.id}>
@@ -624,7 +623,7 @@ export function VerificationQueuePage() {
                             type="button"
                             disabled={actionBusy || reassignCategoryId === selectedItem.categoryId}
                             onClick={handleReassign}
-                            className="h-9 px-3 rounded-[3px] border border-[#CFD5E0] bg-white text-xs font-medium text-[#18191F] hover:border-[#18191F] inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50 transition-colors cursor-pointer"
+                            className="h-9 px-3 rounded-xl border border-[#CFD5E0] bg-white text-xs font-medium text-[#18191F] hover:border-[#18191F] inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50 transition-colors cursor-pointer"
                           >
                             <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" />
                             Reassign Category
@@ -668,7 +667,7 @@ export function VerificationQueuePage() {
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setModalAction(null)}
-                className="p-1 text-slate-500 hover:text-[#18191F] rounded-[2px] cursor-pointer"
+                className="p-1 text-slate-500 hover:text-[#18191F] rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -678,7 +677,7 @@ export function VerificationQueuePage() {
               <AnimatedBanner
                 show={Boolean(modalError)}
                 role="alert"
-                className="p-3 rounded-[3px] border border-[#B42318]/30 bg-[#FEF3F2] text-xs text-[#B42318]"
+                className="p-3 rounded-xl border border-[#B42318]/30 bg-[#FEF3F2] text-xs text-[#B42318]"
               >
                 {modalError}
               </AnimatedBanner>
@@ -702,7 +701,7 @@ export function VerificationQueuePage() {
                       ? 'Specify the missing document, official link, or metadata correction needed...'
                       : 'State the formal institutional reason this submission cannot be verified...'
                   }
-                  className="w-full p-3 text-sm border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                  className="w-full p-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
                 />
               </div>
 
@@ -710,7 +709,7 @@ export function VerificationQueuePage() {
                 <button
                   type="button"
                   onClick={() => setModalAction(null)}
-                  className="px-4 py-2 text-xs font-medium border border-[#CFD5E0] rounded-[3px] text-[#18191F] hover:bg-[#F8F9FB] transition-colors cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium border border-[#CFD5E0] rounded-xl text-[#18191F] hover:bg-[#F8F9FB] transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -718,7 +717,7 @@ export function VerificationQueuePage() {
                   type="button"
                   disabled={actionBusy}
                   onClick={() => submitDecision(modalAction, modalRemarks)}
-                  className={`px-4 py-2 text-xs font-medium text-white rounded-[3px] disabled:opacity-60 transition-colors cursor-pointer ${
+                  className={`px-4 py-2 text-xs font-medium text-white rounded-xl disabled:opacity-60 transition-colors cursor-pointer ${
                     modalAction === 'CLARIFY'
                       ? 'bg-[#B45309] hover:bg-[#92400E]'
                       : 'bg-[#B42318] hover:bg-[#912018]'

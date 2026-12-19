@@ -293,7 +293,7 @@ export function OnDutyPage() {
           <button
             type="button"
             onClick={openCreateModal}
-            className="crest-btn-primary h-10 px-4 rounded-[3px] text-white text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
+            className="crest-btn-primary h-10 px-4 rounded-xl text-white text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             Create On-Duty (OD) Request
@@ -322,7 +322,7 @@ export function OnDutyPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search OD code, event, venue..."
-              className="w-full h-9 pl-9 pr-3 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+              className="w-full h-9 pl-9 pr-3 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
             />
           </div>
         </div>
@@ -331,7 +331,7 @@ export function OnDutyPage() {
       <AnimatedBanner
         show={Boolean(pageError)}
         role="alert"
-        className="p-3.5 rounded-[3px] border border-[#B42318]/30 bg-[#FEF3F2] text-sm text-[#B42318]"
+        className="p-3.5 rounded-xl border border-[#B42318]/30 bg-[#FEF3F2] text-sm text-[#B42318]"
       >
         {pageError}
       </AnimatedBanner>
@@ -339,7 +339,7 @@ export function OnDutyPage() {
       <AnimatedBanner
         show={Boolean(pageBanner)}
         role="status"
-        className="p-3.5 rounded-[3px] border border-[#0F6E43]/30 bg-[#ECFDF3] text-sm text-[#0F6E43] flex items-center gap-2"
+        className="p-3.5 rounded-xl border border-[#0F6E43]/30 bg-[#ECFDF3] text-sm text-[#0F6E43] flex items-center gap-2"
       >
         <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
         <span>{pageBanner}</span>
@@ -461,7 +461,7 @@ export function OnDutyPage() {
                             </h3>
                           </div>
 
-                          <div className="divide-y divide-[#E5E8EE] border border-[#D9DDE5] rounded-[3px] overflow-hidden">
+                          <div className="divide-y divide-[#E5E8EE] border border-[#D9DDE5] rounded-xl overflow-hidden">
                             {od.roster.map((member) => {
                               const isChecked = checkedSet.has(member.studentId);
                               return (
@@ -480,7 +480,7 @@ export function OnDutyPage() {
                                         type="checkbox"
                                         checked={isChecked}
                                         onChange={() => toggleAttendee(od.id, member.studentId)}
-                                        className="w-4 h-4 rounded-[2px] border-[#CFD5E0] accent-[#2E3FD1] cursor-pointer"
+                                        className="w-4 h-4 rounded-md border-[#CFD5E0] accent-[#2E3FD1] cursor-pointer"
                                       />
                                     )}
                                     <label
@@ -526,7 +526,7 @@ export function OnDutyPage() {
                                             }))
                                           }
                                           placeholder="Optional individual award (e.g., Best Delegate)"
-                                          className="sm:w-72 h-8 px-2.5 text-xs border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                                          className="sm:w-72 h-8 px-2.5 text-xs border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                                         />
                                       ) : (
                                         <motion.span
@@ -587,7 +587,7 @@ export function OnDutyPage() {
                                     setOutcomeByOd((prev) => ({ ...prev, [od.id]: e.target.value }))
                                   }
                                   placeholder="e.g., First Place Overall — Autonomous Navigation Division"
-                                  className="w-full h-10 px-3 text-sm border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                                  className="w-full h-10 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
                                 />
                               </div>
                               <div>
@@ -606,7 +606,7 @@ export function OnDutyPage() {
                                       [od.id]: e.target.value as AchievementLevel,
                                     }))
                                   }
-                                  className="w-full h-10 px-2.5 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                                  className="w-full h-10 px-2.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                                 >
                                   {(Object.keys(ACHIEVEMENT_LEVEL_LABELS) as AchievementLevel[]).map(
                                     (lvl) => (
@@ -626,7 +626,7 @@ export function OnDutyPage() {
                                 type="button"
                                 disabled={confirmingOdId === od.id}
                                 onClick={() => handleConfirmOd(od)}
-                                className="h-10 px-5 rounded-[3px] bg-[#0F6E43] hover:bg-[#0B5634] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
+                                className="h-10 px-5 rounded-xl bg-[#0F6E43] hover:bg-[#0B5634] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
                               >
                                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                                 {confirmingOdId === od.id
@@ -660,9 +660,9 @@ export function OnDutyPage() {
         ariaLabel="Create On-Duty Request"
         maxWidth="max-w-3xl"
       >
-        <div className="max-h-[90vh] flex flex-col">
+        <div className="max-h-[calc(100dvh-3rem)] flex flex-col">
           <TopAccentLine delay={0.04} />
-          <div className="px-6 py-4 bg-[#F8F9FB] border-b border-[#E5E8EE] flex items-center justify-between">
+          <div className="px-6 py-4 bg-[#F8F9FB] border-b border-[#E5E8EE] flex items-center justify-between shrink-0">
             <div>
               <h2 className="font-display text-xl font-semibold text-[#18191F]">
                 Create On-Duty (OD) Request
@@ -676,7 +676,7 @@ export function OnDutyPage() {
               type="button"
               aria-label="Close modal"
               onClick={() => setCreateOpen(false)}
-              className="w-9 h-9 rounded-[3px] border border-[#CFD5E0] bg-white flex items-center justify-center text-slate-600 hover:border-[#18191F] hover:text-[#18191F] transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-xl border border-[#CFD5E0] bg-white flex items-center justify-center text-slate-600 hover:border-[#18191F] hover:text-[#18191F] transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -686,7 +686,7 @@ export function OnDutyPage() {
             <AnimatedBanner
               show={Boolean(createError)}
               role="alert"
-              className="p-3.5 rounded-[3px] border border-[#B42318]/30 bg-[#FEF3F2] text-sm text-[#B42318]"
+              className="p-3.5 rounded-xl border border-[#B42318]/30 bg-[#FEF3F2] text-sm text-[#B42318]"
             >
               {createError}
             </AnimatedBanner>
@@ -703,7 +703,7 @@ export function OnDutyPage() {
                   value={eventTitle}
                   onChange={(e) => setEventTitle(e.target.value)}
                   placeholder="e.g., National Physics Olympiad Semifinals"
-                  className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                  className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
                 />
               </div>
 
@@ -715,7 +715,7 @@ export function OnDutyPage() {
                   id="od-type"
                   value={eventType}
                   onChange={(e) => setEventType(e.target.value as OdEventType)}
-                  className="w-full h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                  className="w-full h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                 >
                   {Object.entries(OD_EVENT_TYPE_LABELS).map(([k, v]) => (
                     <option key={k} value={k}>
@@ -733,7 +733,7 @@ export function OnDutyPage() {
                   id="od-cat"
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
-                  className="w-full h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                  className="w-full h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                 >
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -753,7 +753,7 @@ export function OnDutyPage() {
                   required
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full h-9 px-3 text-sm font-mono border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                  className="w-full h-9 px-3 text-sm font-mono border border-[#CFD5E0] rounded-xl text-[#18191F]"
                 />
               </div>
 
@@ -767,7 +767,7 @@ export function OnDutyPage() {
                   required
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full h-9 px-3 text-sm font-mono border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                  className="w-full h-9 px-3 text-sm font-mono border border-[#CFD5E0] rounded-xl text-[#18191F]"
                 />
               </div>
 
@@ -782,7 +782,7 @@ export function OnDutyPage() {
                   value={venue}
                   onChange={(e) => setVenue(e.target.value)}
                   placeholder="e.g., Central Science Auditorium"
-                  className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                  className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
                 />
               </div>
 
@@ -797,7 +797,7 @@ export function OnDutyPage() {
                   value={organizingBody}
                   onChange={(e) => setOrganizingBody(e.target.value)}
                   placeholder="e.g., National Physics Society"
-                  className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                  className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
                 />
               </div>
 
@@ -814,7 +814,7 @@ export function OnDutyPage() {
                   value={escortingTeachers}
                   onChange={(e) => setEscortingTeachers(e.target.value)}
                   placeholder="Defaults to submitting coordinator"
-                  className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                  className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
                 />
               </div>
             </div>
@@ -856,13 +856,13 @@ export function OnDutyPage() {
                         value={rosterSearch}
                         onChange={(e) => setRosterSearch(e.target.value)}
                         placeholder="Search student name or roll no..."
-                        className="flex-1 h-9 px-3 text-sm border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                        className="flex-1 h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
                       />
                       <select
                         aria-label="Filter students by grade"
                         value={rosterGrade}
                         onChange={(e) => setRosterGrade(e.target.value)}
-                        className="h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                        className="h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                       >
                         <option value="">All Grades</option>
                         {uniqueGrades.map((g) => (
@@ -873,7 +873,7 @@ export function OnDutyPage() {
                       </select>
                     </div>
 
-                    <div className="max-h-48 overflow-y-auto border border-[#D9DDE5] rounded-[3px] divide-y divide-[#E5E8EE]">
+                    <div className="max-h-48 overflow-y-auto border border-[#D9DDE5] rounded-xl divide-y divide-[#E5E8EE]">
                       {filteredModalStudents.map((s) => {
                         const checked = selectedStudentIds.has(s.userId);
                         return (
@@ -888,7 +888,7 @@ export function OnDutyPage() {
                                 type="checkbox"
                                 checked={checked}
                                 onChange={() => toggleStudentInNewOd(s.userId)}
-                                className="w-4 h-4 rounded-[2px] border-[#CFD5E0] accent-[#2E3FD1]"
+                                className="w-4 h-4 rounded-md border-[#CFD5E0] accent-[#2E3FD1]"
                               />
                               <span className="font-medium text-[#18191F]">{s.fullName}</span>
                               <span className="font-mono text-slate-500">{s.rollNumber}</span>
@@ -916,13 +916,13 @@ export function OnDutyPage() {
                       value={csvText}
                       onChange={(e) => setCsvText(e.target.value)}
                       placeholder="Paste roll numbers or institutional emails separated by commas or new lines (e.g., CS-2026-0412, CS-2026-0415)"
-                      className="w-full p-3 text-xs font-mono border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                      className="w-full p-3 text-xs font-mono border border-[#CFD5E0] rounded-xl text-[#18191F]"
                     />
                     <div className="flex items-center justify-between">
                       <button
                         type="button"
                         onClick={applyCsvPaste}
-                        className="px-3 py-1.5 text-xs font-medium border border-[#2E3FD1] text-[#2E3FD1] rounded-[3px] hover:bg-[#2E3FD1] hover:text-white transition-colors cursor-pointer"
+                        className="px-3 py-1.5 text-xs font-medium border border-[#2E3FD1] text-[#2E3FD1] rounded-xl hover:bg-[#2E3FD1] hover:text-white transition-colors cursor-pointer"
                       >
                         Match & Add to Roster
                       </button>
@@ -941,14 +941,14 @@ export function OnDutyPage() {
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="h-9 px-4 text-xs font-medium border border-[#CFD5E0] rounded-[3px] text-[#18191F] hover:bg-[#F8F9FB] transition-colors cursor-pointer"
+                className="h-9 px-4 text-xs font-medium border border-[#CFD5E0] rounded-xl text-[#18191F] hover:bg-[#F8F9FB] transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={creating}
-                className="crest-btn-primary h-9 px-5 text-xs font-medium text-white rounded-[3px] disabled:opacity-60 cursor-pointer"
+                className="crest-btn-primary h-9 px-5 text-xs font-medium text-white rounded-xl disabled:opacity-60 cursor-pointer"
               >
                 {creating ? 'Staging OD Request...' : 'Stage On-Duty Request'}
               </button>

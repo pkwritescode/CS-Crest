@@ -45,6 +45,7 @@ interface AdminUserRow {
   email: string;
   fullName: string;
   role: UserRole;
+  canReviewQueue: boolean;
   isActive: boolean;
   mfaEnabled: boolean;
   rollNumber: string | null;
@@ -94,6 +95,7 @@ export function AdminPage() {
   const [adminUsers, setAdminUsers] = useState<AdminUserRow[]>([]);
   const [csvBulkText, setCsvBulkText] = useState('');
   const [importingCsv, setImportingCsv] = useState(false);
+  const [togglingQueueId, setTogglingQueueId] = useState<string | null>(null);
 
   // Portfolio Entries & Revocation
   const [publishedEntries, setPublishedEntries] = useState<AdminPortfolioEntryRow[]>([]);
@@ -203,6 +205,35 @@ export function AdminPage() {
       });
     } finally {
       setSavingCategoryId(null);
+    }
+  };
+
+  const handleToggleReviewQueue = async (target: AdminUserRow) => {
+    setTogglingQueueId(target.id);
+    setFeedback(null);
+    try {
+      const nextValue = !target.canReviewQueue;
+      await apiRequest(`/admin/users/${target.id}/review-access`, {
+        method: 'PATCH',
+        body: JSON.stringify({ can_review_queue: nextValue }),
+      });
+      setAdminUsers((prev) =>
+        prev.map((u) => (u.id === target.id ? { ...u, canReviewQueue: nextValue } : u))
+      );
+      setFeedback({
+        type: 'success',
+        text: `${target.fullName} ${
+          nextValue ? 'granted' : 'removed from'
+        } review queue access.`,
+      });
+      await refreshMeta();
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Unable to update review queue access.',
+      });
+    } finally {
+      setTogglingQueueId(null);
     }
   };
 
@@ -330,7 +361,7 @@ export function AdminPage() {
       <AnimatedBanner
         show={Boolean(feedback)}
         role={feedback?.type === 'error' ? 'alert' : 'status'}
-        className={`p-3.5 rounded-[3px] border text-sm flex items-center gap-2 ${
+        className={`p-3.5 rounded-xl border text-sm flex items-center gap-2 ${
           feedback?.type === 'error'
             ? 'border-[#B42318]/30 bg-[#FEF3F2] text-[#B42318]'
             : 'border-[#0F6E43]/30 bg-[#ECFDF3] text-[#0F6E43]'
@@ -623,7 +654,7 @@ export function AdminPage() {
                                   [row.categoryId]: { ...draft, departmentLabel: e.target.value },
                                 }))
                               }
-                              className="w-full min-w-[200px] h-9 px-2.5 text-xs border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                              className="w-full min-w-[200px] h-9 px-2.5 text-xs border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                             />
                           </td>
                           <td className="py-3 px-4">
@@ -639,7 +670,7 @@ export function AdminPage() {
                                   },
                                 }))
                               }
-                              className="h-9 px-2.5 text-xs border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                              className="h-9 px-2.5 text-xs border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                             >
                               {faculty.map((f) => (
                                 <option key={f.id} value={f.id}>
@@ -658,7 +689,7 @@ export function AdminPage() {
                                   [row.categoryId]: { ...draft, backupVerifierId: e.target.value },
                                 }))
                               }
-                              className="h-9 px-2.5 text-xs border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                              className="h-9 px-2.5 text-xs border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                             >
                               <option value="">None</option>
                               {faculty
@@ -675,7 +706,7 @@ export function AdminPage() {
                               type="button"
                               disabled={savingCategoryId === row.categoryId}
                               onClick={() => handleSaveRouting(row.categoryId)}
-                              className="crest-btn-primary h-9 px-3.5 rounded-[3px] text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60 cursor-pointer"
+                              className="crest-btn-primary h-9 px-3.5 rounded-xl text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60 cursor-pointer"
                             >
                               <Save className="w-3.5 h-3.5" aria-hidden="true" />
                               {savingCategoryId === row.categoryId ? 'Saving...' : 'Save'}
@@ -715,13 +746,13 @@ export function AdminPage() {
                     value={csvBulkText}
                     onChange={(e) => setCsvBulkText(e.target.value)}
                     placeholder="CS-2026-0610,neha.verma@cscrest.institutional.edu,Neha Verma,STUDENT,Grade 11,B,Vega House,Environmental Engineering"
-                    className="w-full p-3 text-xs font-mono border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                    className="w-full p-3 text-xs font-mono border border-[#CFD5E0] rounded-xl text-[#18191F]"
                   />
                   <div className="flex justify-end">
                     <button
                       type="submit"
                       disabled={importingCsv}
-                      className="crest-btn-primary h-9 px-4 rounded-[3px] text-white text-xs font-medium inline-flex items-center gap-2 disabled:opacity-60 cursor-pointer"
+                      className="crest-btn-primary h-9 px-4 rounded-xl text-white text-xs font-medium inline-flex items-center gap-2 disabled:opacity-60 cursor-pointer"
                     >
                       <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                       {importingCsv ? 'Importing...' : 'Import Institutional Users'}
@@ -745,6 +776,7 @@ export function AdminPage() {
                       <th className="py-3 px-4">Full Name</th>
                       <th className="py-3 px-4">Email</th>
                       <th className="py-3 px-4">Role</th>
+                      <th className="py-3 px-4">Review Queue</th>
                       <th className="py-3 px-6">Cohort</th>
                     </tr>
                   </thead>
@@ -755,19 +787,52 @@ export function AdminPage() {
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{
-                          duration: 0.28,
-                          delay: Math.min(idx * 0.03, 0.3),
+                          duration: 0.24,
+                          delay: Math.min(idx * 0.025, 0.24),
                           ease: EASE_OUT_EXPO,
                         }}
                         className="hover:bg-[#F5F7FF]/60 transition-colors"
                       >
-                        <td className="py-3 px-6 font-mono text-xs text-slate-600">
+                        <td className="py-3 px-6 font-mono text-xs text-slate-600 whitespace-nowrap">
                           {u.institutionalId}
                         </td>
-                        <td className="py-3 px-4 font-medium text-[#18191F]">{u.fullName}</td>
+                        <td className="py-3 px-4 font-medium text-[#18191F] whitespace-nowrap">
+                          {u.fullName}
+                        </td>
                         <td className="py-3 px-4 text-xs text-slate-600">{u.email}</td>
-                        <td className="py-3 px-4 text-xs font-semibold text-[#2E3FD1]">{u.role}</td>
-                        <td className="py-3 px-6 text-xs text-slate-600">
+                        <td className="py-3 px-4 text-xs font-semibold text-[#2E3FD1] whitespace-nowrap">
+                          {u.role === 'TEACHER'
+                            ? 'Faculty'
+                            : u.role === 'ADMIN'
+                              ? 'Admin'
+                              : 'Student'}
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          {u.role === 'TEACHER' ? (
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.95 }}
+                              disabled={togglingQueueId === u.id}
+                              onClick={() => handleToggleReviewQueue(u)}
+                              className={`h-7 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                                u.canReviewQueue
+                                  ? 'bg-[#EEF2FF] border-[#2E3FD1]/40 text-[#2E3FD1] hover:bg-[#E0E7FF]'
+                                  : 'bg-[#F8F9FB] border-[#CFD5E0] text-slate-600 hover:border-[#9FB0DE] hover:text-[#18191F]'
+                              }`}
+                            >
+                              {togglingQueueId === u.id
+                                ? 'Saving...'
+                                : u.canReviewQueue
+                                  ? 'Queue access on'
+                                  : 'On-Duty only'}
+                            </motion.button>
+                          ) : u.role === 'ADMIN' ? (
+                            <span className="text-xs text-slate-500">Always on</span>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-6 text-xs text-slate-600 whitespace-nowrap">
                           {u.grade ? `${u.grade}-${u.section}` : 'Faculty / Governance'}
                         </td>
                       </motion.tr>
@@ -852,7 +917,7 @@ export function AdminPage() {
                                 setRevokeTarget(entry);
                                 setRevokeReason('');
                               }}
-                              className="px-3 py-1.5 rounded-[3px] border border-[#B42318] text-xs font-medium text-[#B42318] hover:bg-[#FEF3F2] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                              className="px-3 py-1.5 rounded-xl border border-[#B42318] text-xs font-medium text-[#B42318] hover:bg-[#FEF3F2] inline-flex items-center gap-1 transition-colors cursor-pointer"
                             >
                               <FileWarning className="w-3.5 h-3.5" aria-hidden="true" />
                               Revoke
@@ -964,7 +1029,7 @@ export function AdminPage() {
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setRevokeTarget(null)}
-                className="p-1 text-slate-500 hover:text-[#18191F] rounded-[2px] cursor-pointer"
+                className="p-1 text-slate-500 hover:text-[#18191F] rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -984,7 +1049,7 @@ export function AdminPage() {
                   value={revokeReason}
                   onChange={(e) => setRevokeReason(e.target.value)}
                   placeholder="Document the administrative basis for revoking this published entry..."
-                  className="w-full p-3 text-sm border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                  className="w-full p-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
                 />
               </div>
 
@@ -992,7 +1057,7 @@ export function AdminPage() {
                 <button
                   type="button"
                   onClick={() => setRevokeTarget(null)}
-                  className="px-4 py-2 text-xs font-medium border border-[#CFD5E0] rounded-[3px] text-[#18191F] hover:bg-[#F8F9FB] transition-colors cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium border border-[#CFD5E0] rounded-xl text-[#18191F] hover:bg-[#F8F9FB] transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1000,7 +1065,7 @@ export function AdminPage() {
                   type="button"
                   disabled={revoking}
                   onClick={handleRevoke}
-                  className="px-4 py-2 text-xs font-medium bg-[#B42318] hover:bg-[#912018] text-white rounded-[3px] disabled:opacity-60 transition-colors cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium bg-[#B42318] hover:bg-[#912018] text-white rounded-xl disabled:opacity-60 transition-colors cursor-pointer"
                 >
                   {revoking ? 'Revoking...' : 'Confirm Revocation'}
                 </button>

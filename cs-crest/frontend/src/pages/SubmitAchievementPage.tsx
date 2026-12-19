@@ -201,7 +201,7 @@ export function SubmitAchievementPage() {
             <AnimatedBanner
               show={Boolean(formError)}
               role="alert"
-              className="p-3.5 rounded-[3px] border border-[#B42318]/30 bg-[#FEF3F2] text-sm text-[#B42318] flex items-start gap-2"
+              className="p-3.5 rounded-xl border border-[#B42318]/30 bg-[#FEF3F2] text-sm text-[#B42318] flex items-start gap-2"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{formError}</span>
@@ -210,7 +210,7 @@ export function SubmitAchievementPage() {
             <AnimatedBanner
               show={Boolean(successMessage)}
               role="status"
-              className="p-3.5 rounded-[3px] border border-[#0F6E43]/30 bg-[#ECFDF3] text-sm text-[#0F6E43] flex items-start gap-2"
+              className="p-3.5 rounded-xl border border-[#0F6E43]/30 bg-[#ECFDF3] text-sm text-[#0F6E43] flex items-start gap-2"
             >
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{successMessage}</span>
@@ -228,7 +228,7 @@ export function SubmitAchievementPage() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g., International Quantum Computing Challenge"
-                  className="w-full h-10 px-3 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                  className="w-full h-10 px-3.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                 />
               </div>
 
@@ -243,7 +243,7 @@ export function SubmitAchievementPage() {
                   value={organizingBody}
                   onChange={(e) => setOrganizingBody(e.target.value)}
                   placeholder="e.g., IEEE Student Computer Society"
-                  className="w-full h-10 px-3 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                  className="w-full h-10 px-3.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                 />
               </div>
 
@@ -258,7 +258,7 @@ export function SubmitAchievementPage() {
                   value={awardPosition}
                   onChange={(e) => setAwardPosition(e.target.value)}
                   placeholder="e.g., Gold Medal — First Place Overall"
-                  className="w-full h-10 px-3 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                  className="w-full h-10 px-3.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                 />
               </div>
 
@@ -271,7 +271,7 @@ export function SubmitAchievementPage() {
                   required
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
-                  className="w-full h-10 px-3 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                  className="w-full h-10 px-3.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                 >
                   <option value="">Select achievement category...</option>
                   {categories.map((cat) => (
@@ -309,7 +309,7 @@ export function SubmitAchievementPage() {
                     id="ext-level"
                     value={achievementLevel}
                     onChange={(e) => setAchievementLevel(e.target.value as AchievementLevel)}
-                    className="w-full h-10 px-3 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                    className="w-full h-10 px-3.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                   >
                     {(Object.keys(ACHIEVEMENT_LEVEL_LABELS) as AchievementLevel[]).map((lvl) => (
                       <option key={lvl} value={lvl}>
@@ -329,7 +329,7 @@ export function SubmitAchievementPage() {
                     required
                     value={achievementDate}
                     onChange={(e) => setAchievementDate(e.target.value)}
-                    className="w-full h-10 px-3 text-sm font-mono border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                    className="w-full h-10 px-3.5 text-sm font-mono border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                   />
                 </div>
               </div>
@@ -344,31 +344,30 @@ export function SubmitAchievementPage() {
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Briefly describe your contribution, research topic, or competition scope..."
-                  className="w-full p-3 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                  className="w-full p-3.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                 />
               </div>
             </div>
 
-            {/* Mandatory Documentary Evidence Section */}
+            {/* Optional Documentary Evidence Section */}
             <div className="pt-5 border-t border-[#E5E8EE] space-y-4">
               <div>
                 <h2 className="font-sans text-sm font-semibold text-[#18191F]">
-                  Mandatory Documentary Evidence
+                  Documentary Evidence <span className="font-normal text-slate-400">(Optional)</span>
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Provide at least one verifiable proof: upload an official certificate (PDF, JPG,
-                  or PNG up to 10 MB) or enter an official results URL.
+                  Attach a certificate file or official results link to speed up faculty review.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
                   <label htmlFor="ext-file" className="block text-xs font-medium text-slate-700 mb-1.5">
-                    Upload Certificate File (PDF / JPG / PNG)
+                    Upload Certificate File (PDF / JPG / PNG, optional)
                   </label>
                   <label
                     htmlFor="ext-file"
-                    className="group flex items-center justify-between gap-3 px-4 h-11 border border-dashed border-[#CFD5E0] rounded-[3px] bg-[#F8F9FB] hover:border-[#2E3FD1] hover:bg-[#F5F7FF] cursor-pointer text-sm text-[#18191F] transition-all duration-200"
+                    className="group flex items-center justify-between gap-3 px-4 h-11 border border-dashed border-[#C7D0E4] rounded-xl bg-[#F8FAFF] hover:border-[#2E3FD1] hover:bg-[#F1F5FF] cursor-pointer text-sm text-[#18191F] transition-all duration-200"
                   >
                     <span className="inline-flex items-center gap-2 truncate">
                       <FileUp
@@ -396,7 +395,8 @@ export function SubmitAchievementPage() {
 
                 <div>
                   <label htmlFor="ext-url" className="block text-xs font-medium text-slate-700 mb-1.5">
-                    Official Result or Verification URL
+                    Official Result or Verification URL{' '}
+                    <span className="font-normal text-slate-400">(Optional)</span>
                   </label>
                   <input
                     id="ext-url"
@@ -404,7 +404,7 @@ export function SubmitAchievementPage() {
                     value={evidenceUrl}
                     onChange={(e) => setEvidenceUrl(e.target.value)}
                     placeholder="https://organizer.org/results/2026"
-                    className="w-full h-11 px-3 text-sm border border-[#CFD5E0] rounded-[3px] bg-white text-[#18191F]"
+                    className="w-full h-11 px-3.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
                   />
                 </div>
               </div>
@@ -444,8 +444,8 @@ export function SubmitAchievementPage() {
 
           {loadingList ? (
             <div className="p-6 space-y-2.5">
-              <div className="h-10 crest-shimmer rounded-[2px]" />
-              <div className="h-10 crest-shimmer rounded-[2px]" />
+              <div className="h-10 crest-shimmer rounded-lg" />
+              <div className="h-10 crest-shimmer rounded-lg" />
             </div>
           ) : submissions.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">
@@ -509,7 +509,7 @@ export function SubmitAchievementPage() {
                               whileHover={{ y: -1 }}
                               whileTap={{ scale: 0.97 }}
                               onClick={() => openEditModal(item)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-[#2E3FD1] text-xs font-medium text-[#2E3FD1] hover:bg-[#2E3FD1] hover:text-white transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#2E3FD1] text-xs font-medium text-[#2E3FD1] hover:bg-[#2E3FD1] hover:text-white transition-colors cursor-pointer"
                             >
                               <Pencil className="w-3 h-3" aria-hidden="true" />
                               Edit & Resubmit
@@ -524,8 +524,10 @@ export function SubmitAchievementPage() {
                               Source
                               <ExternalLink className="w-3 h-3" aria-hidden="true" />
                             </a>
-                          ) : (
+                          ) : item.evidenceFileKey ? (
                             <span className="text-xs text-slate-400">File attached</span>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
                           )}
                         </td>
                       </motion.tr>
@@ -561,7 +563,7 @@ export function SubmitAchievementPage() {
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setEditingItem(null)}
-                className="p-1 text-slate-500 hover:text-[#18191F] rounded-[2px] cursor-pointer"
+                className="p-1.5 text-slate-500 hover:text-[#18191F] rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -569,7 +571,7 @@ export function SubmitAchievementPage() {
 
             <div className="p-6 space-y-5">
               {editingItem.verifierRemarks && (
-                <div className="p-3 rounded-[3px] border border-[#B45309]/30 bg-[#FFFBEB] text-xs text-[#18191F]">
+                <div className="p-3 rounded-xl border border-[#B45309]/30 bg-[#FFFBEB] text-xs text-[#18191F]">
                   <span className="font-semibold text-[#B45309]">Faculty Clarification Request: </span>
                   {editingItem.verifierRemarks}
                 </div>
@@ -578,7 +580,7 @@ export function SubmitAchievementPage() {
               <AnimatedBanner
                 show={Boolean(editError)}
                 role="alert"
-                className="p-3 rounded-[3px] border border-[#B42318]/30 bg-[#FEF3F2] text-xs text-[#B42318]"
+                className="p-3 rounded-xl border border-[#B42318]/30 bg-[#FEF3F2] text-xs text-[#B42318]"
               >
                 {editError}
               </AnimatedBanner>
@@ -594,7 +596,7 @@ export function SubmitAchievementPage() {
                     required
                     value={editTitle}
                     onChange={(e) => setEditTitle(e.target.value)}
-                    className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                    className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
                   />
                 </div>
 
@@ -608,20 +610,21 @@ export function SubmitAchievementPage() {
                     required
                     value={editAward}
                     onChange={(e) => setEditAward(e.target.value)}
-                    className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                    className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
                   />
                 </div>
 
                 <div>
                   <label htmlFor="resub-url" className="block text-xs font-medium text-slate-700 mb-1">
-                    Updated Official Verification URL
+                    Updated Official Verification URL{' '}
+                    <span className="font-normal text-slate-400">(Optional)</span>
                   </label>
                   <input
                     id="resub-url"
                     type="url"
                     value={editUrl}
                     onChange={(e) => setEditUrl(e.target.value)}
-                    className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                    className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
                   />
                 </div>
 
@@ -647,7 +650,7 @@ export function SubmitAchievementPage() {
                     rows={2}
                     value={editDescription}
                     onChange={(e) => setEditDescription(e.target.value)}
-                    className="w-full p-2.5 text-sm border border-[#CFD5E0] rounded-[3px] text-[#18191F]"
+                    className="w-full p-2.5 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
                   />
                 </div>
 
@@ -655,7 +658,7 @@ export function SubmitAchievementPage() {
                   <button
                     type="button"
                     onClick={() => setEditingItem(null)}
-                    className="px-4 py-2 text-xs font-medium border border-[#CFD5E0] rounded-[3px] text-[#18191F] hover:bg-[#F8F9FB] cursor-pointer"
+                    className="px-4 py-2 text-xs font-medium border border-[#CFD5E0] rounded-xl text-[#18191F] hover:bg-[#F8F9FB] cursor-pointer"
                   >
                     Cancel
                   </button>
