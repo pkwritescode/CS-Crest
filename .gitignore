@@ -45,3 +45,5 @@ PROGRESS.md
 scripts/promote-day.sh
 scripts/sync-project.sh
 C.zip
+evergreen.zip
+*.zip
