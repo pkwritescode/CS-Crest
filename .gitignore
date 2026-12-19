@@ -11,10 +11,14 @@ __pycache__/
 venv/
 ENV/
 
-# Environment variables
+# Environment & sensitive config files
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+firebase-applet-config.json
+**/firebase-applet-config.json
+*serviceAccount*.json
+*credentials*.json
 
 # Build outputs
 dist/
@@ -34,6 +38,10 @@ uploads/
 *.sqlite3
 *.db
 
-# Local staged code & source archives (never push to Git)
+# Local agent workflows, sprint automation & staged archives (never push to Git)
+.agent/
 .staging/
+PROGRESS.md
+scripts/promote-day.sh
+scripts/sync-project.sh
 C.zip
