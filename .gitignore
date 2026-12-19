@@ -38,12 +38,3 @@ uploads/
 *.sqlite3
 *.db
 
-# Local agent workflows, sprint automation & staged archives (never push to Git)
-.agent/
-.staging/
-PROGRESS.md
-scripts/promote-day.sh
-scripts/sync-project.sh
-C.zip
-evergreen.zip
-*.zip
