@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AnimatePresence,
   animate,
@@ -12,54 +13,59 @@ import {
   type Transition,
 } from 'motion/react';
 
-export const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
+export const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
 export const EASE_IN_OUT: [number, number, number, number] = [0.4, 0, 0.2, 1];
 
 export const SPRING_SNAPPY: Transition = {
   type: 'spring',
-  stiffness: 460,
-  damping: 32,
-  mass: 0.65,
+  stiffness: 540,
+  damping: 36,
+  mass: 0.52,
 };
 
 export const SPRING_SMOOTH: Transition = {
   type: 'spring',
-  stiffness: 310,
-  damping: 26,
-  mass: 0.8,
+  stiffness: 360,
+  damping: 30,
+  mass: 0.72,
 };
 
 export const SPRING_BOUNCY: Transition = {
   type: 'spring',
-  stiffness: 380,
-  damping: 22,
-  mass: 0.75,
+  stiffness: 420,
+  damping: 26,
+  mass: 0.68,
 };
 
 /**
- * Razor-thin Royal Cobalt scroll progress bar anchored beneath the header.
+ * Razor-thin Royal Cobalt scroll progress bar inset cleanly inside the floating header.
  */
 export function ScrollReadingBar() {
   const { scrollY, scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
-    stiffness: 240,
-    damping: 30,
+    stiffness: 300,
+    damping: 34,
     restDelta: 0.001,
   });
-  const opacity = useTransform(scrollY, [0, 28], [0, 1]);
+  const opacity = useTransform(scrollY, [0, 24], [0, 1]);
 
   return (
     <motion.div
       aria-hidden="true"
-      style={{ scaleX, opacity, originX: 0 }}
-      className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#2E3FD1] via-[#6E7BFF] to-[#34D399] z-50 pointer-events-none"
+      style={{
+        scaleX,
+        opacity,
+        originX: 0,
+        backgroundColor: 'var(--app-accent)',
+      }}
+      className="absolute bottom-0 left-4 right-4 h-[2px] rounded-full z-50 pointer-events-none"
     />
   );
 }
 
 /**
  * Page-level roll-in fade wrapper used on route mounts and tab switches.
- * Uses GPU-composited transform + opacity only for locked 60fps performance.
+ * Crisp blur-to-sharp settle with tight timing.
  */
 export function PageTransition({
   children,
@@ -70,10 +76,10 @@ export function PageTransition({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16, scale: 0.994 }}
+      initial={{ opacity: 0, y: 12, scale: 0.996 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -8, transition: { duration: 0.14, ease: EASE_IN_OUT } }}
-      transition={{ duration: 0.34, ease: EASE_OUT_EXPO }}
+      exit={{ opacity: 0, y: -6, transition: { duration: 0.12, ease: EASE_IN_OUT } }}
+      transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
       className={className}
     >
       {children}
@@ -88,7 +94,7 @@ export function RevealBlock({
   children,
   delay = 0,
   direction = 'up',
-  distance = 20,
+  distance = 16,
   className = '',
   inView = false,
 }: {
@@ -118,7 +124,7 @@ export function RevealBlock({
       {...(inView
         ? { whileInView: target, viewport: { once: true, amount: 0.12 } }
         : { animate: target })}
-      transition={{ duration: 0.42, delay, ease: EASE_OUT_EXPO }}
+      transition={{ duration: 0.34, delay, ease: EASE_OUT_EXPO }}
       className={className}
     >
       {children}
@@ -132,8 +138,8 @@ export function RevealBlock({
 export function StaggerContainer({
   children,
   className = '',
-  staggerDelay = 0.055,
-  delayChildren = 0.03,
+  staggerDelay = 0.042,
+  delayChildren = 0.02,
   ...rest
 }: {
   children: React.ReactNode;
@@ -163,7 +169,7 @@ export function StaggerContainer({
 }
 
 /**
- * Staggered child item that rolls in with smooth spring lift + crisp scale settle.
+ * Staggered child item that settles sharply into place.
  */
 export function StaggerItem({
   children,
@@ -178,12 +184,12 @@ export function StaggerItem({
     <motion.div
       layout={layout}
       variants={{
-        hidden: { opacity: 0, y: 20, scale: 0.975 },
+        hidden: { opacity: 0, y: 14, scale: 0.982 },
         visible: {
           opacity: 1,
           y: 0,
           scale: 1,
-          transition: { duration: 0.42, ease: EASE_OUT_EXPO },
+          transition: { duration: 0.32, ease: EASE_OUT_EXPO },
         },
       }}
       className={className}
@@ -317,7 +323,7 @@ export function ExpandablePanel({
  * Animated top accent line that draws across from left to right on mount.
  */
 export function TopAccentLine({
-  color = 'bg-[#2E3FD1]',
+  color,
   delay = 0.08,
 }: {
   color?: string;
@@ -328,9 +334,12 @@ export function TopAccentLine({
       aria-hidden="true"
       initial={{ scaleX: 0 }}
       animate={{ scaleX: 1 }}
-      transition={{ duration: 0.65, delay, ease: EASE_OUT_EXPO }}
-      style={{ originX: 0 }}
-      className={`h-1 ${color}`}
+      transition={{ duration: 0.56, delay, ease: EASE_OUT_EXPO }}
+      style={{
+        originX: 0,
+        ...(color ? {} : { backgroundColor: 'var(--app-accent)' }),
+      }}
+      className={`h-1 ${color ?? ''}`}
     />
   );
 }
@@ -382,7 +391,11 @@ export function SlidingTabBar<T extends string>({
 }) {
   return (
     <div
-      className={`flex flex-wrap items-center gap-1 p-1 bg-[#E5E8F0] rounded-[3px] ${className}`}
+      style={{
+        backgroundColor: 'var(--app-surface-subtle)',
+        borderColor: 'var(--app-border)',
+      }}
+      className={`flex flex-wrap items-center gap-1 p-1 border rounded-xl ${className}`}
     >
       {tabs.map((tab) => {
         const active = activeTab === tab.id;
@@ -391,25 +404,29 @@ export function SlidingTabBar<T extends string>({
             key={tab.id}
             type="button"
             onClick={() => onChange(tab.id)}
+            style={{ color: active ? 'var(--app-ink)' : 'var(--app-ink-muted)' }}
             className={`relative ${
               compact ? 'px-2.5 py-1' : 'px-3.5 py-1.5'
-            } text-xs font-medium rounded-[2px] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
-              active ? 'text-[#18191F] font-semibold' : 'text-slate-600 hover:text-[#18191F]'
+            } text-xs rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
+              active ? 'font-semibold' : 'font-medium hover:opacity-100'
             }`}
           >
             {active && (
               <motion.span
                 layoutId={layoutId}
                 transition={SPRING_SNAPPY}
-                className="absolute inset-0 bg-white rounded-[2px] shadow-xs border border-[#D9DDE5]/70"
+                style={{
+                  backgroundColor: 'var(--app-surface)',
+                  borderColor: 'var(--app-border)',
+                }}
+                className="absolute inset-0 rounded-lg shadow-xs border"
               />
             )}
             <span className="relative z-10">{tab.label}</span>
             {typeof tab.count === 'number' && (
               <span
-                className={`relative z-10 font-mono text-[11px] tabular-nums ${
-                  active ? 'text-[#2E3FD1]' : 'text-slate-500'
-                }`}
+                style={{ color: active ? 'var(--app-accent)' : 'var(--app-ink-muted)' }}
+                className="relative z-10 font-mono text-[11px] tabular-nums"
               >
                 {tab.count}
               </span>
@@ -429,7 +446,7 @@ export function AnimatedModal({
   onClose,
   ariaLabel,
   maxWidth = 'max-w-lg',
-  dialogClassName = 'bg-white border border-[#D9DDE5] rounded-[22px] shadow-2xl',
+  dialogClassName = 'bg-white border border-[#CFD8EE] rounded-[22px] shadow-2xl',
   children,
 }: {
   open: boolean;
@@ -441,41 +458,54 @@ export function AnimatedModal({
 }) {
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open, onClose]);
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
+          transition={{ duration: 0.18 }}
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
-          className="fixed inset-0 z-50 bg-[#15171E]/60 flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-[100] bg-[#0F121D]/62 backdrop-blur-[3px] overflow-y-auto p-4 sm:p-6 flex justify-center items-start"
           role="dialog"
           aria-modal="true"
           aria-label={ariaLabel}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 20 }}
+            initial={{ opacity: 0, scale: 0.96, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 12, transition: { duration: 0.16 } }}
+            exit={{ opacity: 0, scale: 0.97, y: 10, transition: { duration: 0.14 } }}
             transition={SPRING_SMOOTH}
-            className={`${dialogClassName} w-full ${maxWidth} overflow-hidden`}
+            style={{
+              backgroundColor: 'var(--app-surface)',
+              borderColor: 'var(--app-border)',
+              color: 'var(--app-ink)',
+            }}
+            className={`${dialogClassName} w-full ${maxWidth} my-auto overflow-hidden`}
           >
             {children}
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }
 
@@ -495,25 +525,32 @@ export function AnimatedDrawer({
 }) {
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open, onClose]);
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
+          transition={{ duration: 0.18 }}
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
-          className="fixed inset-0 z-50 flex justify-end bg-[#15171E]/55"
+          className="fixed inset-0 z-[100] flex justify-end bg-[#0F121D]/55 backdrop-blur-[3px]"
           role="dialog"
           aria-modal="true"
           aria-label={ariaLabel}
@@ -521,15 +558,21 @@ export function AnimatedDrawer({
           <motion.div
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
-            exit={{ x: '100%', transition: { duration: 0.24, ease: EASE_IN_OUT } }}
-            transition={{ duration: 0.36, ease: EASE_OUT_EXPO }}
-            className="w-full max-w-lg bg-white h-full border-l border-[#D9DDE5] shadow-2xl flex flex-col"
+            exit={{ x: '100%', transition: { duration: 0.22, ease: EASE_IN_OUT } }}
+            transition={{ duration: 0.32, ease: EASE_OUT_EXPO }}
+            style={{
+              backgroundColor: 'var(--app-surface)',
+              borderColor: 'var(--app-border)',
+              color: 'var(--app-ink)',
+            }}
+            className="w-full max-w-lg h-full border-l shadow-2xl flex flex-col"
           >
             {children}
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }
 
@@ -578,13 +621,13 @@ export function AnimatedProgressBar({
   barClassName?: string;
 }) {
   return (
-    <div className="h-2 w-full bg-[#E5E8F0] rounded-[2px] overflow-hidden">
+    <div className="h-2 w-full bg-[#E5EAF6] rounded-full overflow-hidden">
       <motion.div
         initial={{ scaleX: 0 }}
         animate={{ scaleX: 1 }}
         transition={{ duration: 0.78, delay, ease: EASE_OUT_EXPO }}
         style={{ width: `${percent}%`, originX: 0 }}
-        className={`h-full rounded-[2px] ${barClassName}`}
+        className={`h-full rounded-full ${barClassName}`}
       />
     </div>
   );

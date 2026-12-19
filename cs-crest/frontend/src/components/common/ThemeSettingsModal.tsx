@@ -8,26 +8,15 @@ import {
   getDefaultPortraitForStudent,
   type PortfolioThemeId,
   type PortfolioThemeSpec,
-  type ThemeStyleGroup,
 } from '../../domain/themes.ts';
 import {
   AnimatedBanner,
   AnimatedModal,
   EASE_OUT_EXPO,
   SPRING_SNAPPY,
-  SlidingTabBar,
 } from '../motion/MotionPrimitives.tsx';
 
 type StudioTab = 'themes' | 'profile';
-type FilterGroup = 'All' | ThemeStyleGroup;
-
-const GROUP_TABS: Array<{ id: FilterGroup; label: string }> = [
-  { id: 'All', label: 'All (12)' },
-  { id: 'Executive', label: 'Executive' },
-  { id: 'Editorial', label: 'Editorial' },
-  { id: 'Retro & Classic', label: 'Retro' },
-  { id: 'Indie & Art', label: 'Indie' },
-];
 
 async function resizeImageToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -227,7 +216,6 @@ export function ThemeSettingsModal({
 }) {
   const { user, updatePreferences } = useAuth();
   const [studioTab, setStudioTab] = useState<StudioTab>(initialTab);
-  const [groupFilter, setGroupFilter] = useState<FilterGroup>('All');
   const [savingThemeId, setSavingThemeId] = useState<string | null>(null);
   const [bioDraft, setBioDraft] = useState('');
   const [portraitDraft, setPortraitDraft] = useState<string>('');
@@ -237,8 +225,12 @@ export function ThemeSettingsModal({
   );
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const prevOpenRef = useRef(false);
+
   useEffect(() => {
-    if (open && user) {
+    const justOpened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (justOpened && user) {
       setStudioTab(initialTab);
       setStatusMsg(null);
       setBioDraft(user.studentProfile?.portfolioBio ?? '');
@@ -253,10 +245,7 @@ export function ThemeSettingsModal({
   const isStudent = user.role === 'STUDENT';
   const currentThemeId = (user.portfolioTheme || 'executive-obsidian') as PortfolioThemeId;
 
-  const visibleThemes =
-    groupFilter === 'All'
-      ? PORTFOLIO_THEMES
-      : PORTFOLIO_THEMES.filter((t) => t.styleGroup === groupFilter);
+  const visibleThemes = PORTFOLIO_THEMES;
 
   const handleSelectTheme = async (themeId: PortfolioThemeId) => {
     if (themeId === currentThemeId) return;
@@ -328,14 +317,34 @@ export function ThemeSettingsModal({
       maxWidth="max-w-4xl"
       dialogClassName="bg-transparent rounded-[22px] shadow-2xl"
     >
-      <div className="max-h-[90vh] flex flex-col bg-white border border-[#D9DDE5] rounded-[22px] overflow-hidden">
+      <div
+        style={{
+          backgroundColor: 'var(--app-surface)',
+          borderColor: 'var(--app-border)',
+          color: 'var(--app-ink)',
+        }}
+        className="max-h-[calc(100dvh-3rem)] flex flex-col border rounded-[22px] overflow-hidden"
+      >
         {/* Clean Minimal Studio Header */}
-        <div className="px-6 py-4 bg-[#121520] text-white flex items-center justify-between gap-4">
+        <div
+          style={{
+            backgroundColor: 'var(--app-surface-subtle)',
+            borderColor: 'var(--app-divider)',
+            color: 'var(--app-ink)',
+          }}
+          className="px-6 py-4 border-b flex items-center justify-between gap-4 shrink-0"
+        >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#2E3FD1] flex items-center justify-center shrink-0">
-              <Palette className="w-4 h-4 text-white" aria-hidden="true" />
+            <div
+              style={{
+                backgroundColor: 'var(--app-accent)',
+                color: 'var(--app-accent-ink)',
+              }}
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+            >
+              <Palette className="w-4 h-4" aria-hidden="true" />
             </div>
-            <h2 className="font-display text-lg font-semibold text-white">Portfolio Studio</h2>
+            <h2 className="font-display text-lg font-semibold">Themes & Appearance</h2>
           </div>
 
           <motion.button
@@ -345,7 +354,12 @@ export function ThemeSettingsModal({
             transition={{ duration: 0.16 }}
             aria-label="Close theme settings"
             onClick={onClose}
-            className="w-8 h-8 rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
+            style={{
+              backgroundColor: 'var(--app-surface)',
+              borderColor: 'var(--app-border)',
+              color: 'var(--app-ink)',
+            }}
+            className="w-8 h-8 rounded-xl border flex items-center justify-center opacity-80 hover:opacity-100 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </motion.button>
@@ -353,16 +367,26 @@ export function ThemeSettingsModal({
 
         {/* Minimal Sub-nav */}
         {isStudent && (
-          <div className="px-6 py-3 border-b border-[#E8ECF4] bg-[#F8FAFD] flex items-center justify-between gap-3">
+          <div
+            style={{
+              backgroundColor: 'var(--app-surface-subtle)',
+              borderColor: 'var(--app-divider)',
+            }}
+            className="px-6 py-3 border-b flex items-center justify-between gap-3 shrink-0"
+          >
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setStudioTab('themes')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                style={
                   studioTab === 'themes'
-                    ? 'bg-[#121520] text-white'
-                    : 'text-slate-600 hover:bg-white hover:text-[#121520]'
-                }`}
+                    ? {
+                        backgroundColor: 'var(--app-accent)',
+                        color: 'var(--app-accent-ink)',
+                      }
+                    : { color: 'var(--app-ink-body)' }
+                }
+                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                 Themes & Layouts
@@ -370,11 +394,15 @@ export function ThemeSettingsModal({
               <button
                 type="button"
                 onClick={() => setStudioTab('profile')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                style={
                   studioTab === 'profile'
-                    ? 'bg-[#121520] text-white'
-                    : 'text-slate-600 hover:bg-white hover:text-[#121520]'
-                }`}
+                    ? {
+                        backgroundColor: 'var(--app-accent)',
+                        color: 'var(--app-accent-ink)',
+                      }
+                    : { color: 'var(--app-ink-body)' }
+                }
+                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-opacity hover:opacity-90 cursor-pointer"
               >
                 <User className="w-3.5 h-3.5" aria-hidden="true" />
                 Portrait & Bio
@@ -398,15 +426,6 @@ export function ThemeSettingsModal({
 
           {studioTab === 'themes' ? (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <SlidingTabBar
-                  tabs={GROUP_TABS}
-                  activeTab={groupFilter}
-                  onChange={setGroupFilter}
-                  layoutId="theme-studio-group"
-                />
-              </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {visibleThemes.map((theme, idx) => {
                   const active = theme.id === currentThemeId;
@@ -427,24 +446,35 @@ export function ThemeSettingsModal({
                       whileTap={{ scale: 0.985 }}
                       disabled={busy}
                       onClick={() => handleSelectTheme(theme.id)}
-                      className={`group text-left rounded-2xl border-2 p-3 transition-all cursor-pointer ${
-                        active
-                          ? 'border-[#2E3FD1] bg-[#F5F7FF] shadow-[0_12px_28px_-12px_rgba(46,63,209,0.35)]'
-                          : 'border-[#E2E6F0] bg-white hover:border-[#9FAAD1] hover:shadow-md'
-                      }`}
+                      className="group text-left rounded-2xl border-2 p-3 transition-all cursor-pointer"
+                      style={{
+                        borderColor: active ? 'var(--app-accent)' : 'var(--app-divider)',
+                        backgroundColor: active ? 'var(--app-accent-soft)' : 'var(--app-surface)',
+                      }}
                     >
                       <ThemeMiniLayoutPreview theme={theme} active={active} />
 
                       <div className="mt-2.5 space-y-0.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-[#121520] truncate">
+                          <span
+                            style={{ color: 'var(--app-ink)' }}
+                            className="text-sm font-semibold truncate"
+                          >
                             {theme.name}
                           </span>
-                          <span className="text-[11px] font-mono text-[#2E3FD1] shrink-0">
+                          <span
+                            style={{ color: 'var(--app-accent)' }}
+                            className="text-[11px] font-mono shrink-0"
+                          >
                             {theme.layoutLabel}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-500 truncate">{theme.tagline}</p>
+                        <p
+                          style={{ color: 'var(--app-ink-muted)' }}
+                          className="text-xs truncate"
+                        >
+                          {theme.tagline}
+                        </p>
                       </div>
                     </motion.button>
                   );
@@ -474,7 +504,7 @@ export function ThemeSettingsModal({
                     type="button"
                     disabled={savingProfile}
                     onClick={() => fileInputRef.current?.click()}
-                    className="h-9 px-3.5 rounded-xl border border-[#CFD5E0] bg-white hover:border-[#121520] text-xs font-medium text-[#121520] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                    className="h-9 px-3.5 rounded-xl border border-[#CFD5E0] bg-white hover:border-[#2E3FD1] text-xs font-medium text-[#121520] inline-flex items-center gap-2 transition-colors cursor-pointer"
                   >
                     <ImagePlus className="w-3.5 h-3.5 text-[#2E3FD1]" aria-hidden="true" />
                     Upload Photo
@@ -493,11 +523,11 @@ export function ThemeSettingsModal({
                           key={preset.id}
                           type="button"
                           onClick={() => setPortraitDraft(preset.url)}
-                          className={`p-2 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-3 ${
-                            selected
-                              ? 'border-[#2E3FD1] bg-[#F5F7FF]'
-                              : 'border-[#E2E6F0] hover:border-[#9FAAD1]'
-                          }`}
+                          style={{
+                            borderColor: selected ? 'var(--app-accent)' : 'var(--app-divider)',
+                            backgroundColor: selected ? 'var(--app-accent-soft)' : 'var(--app-surface)',
+                          }}
+                          className="p-2 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-3"
                         >
                           <img
                             src={preset.url}
@@ -541,7 +571,7 @@ export function ThemeSettingsModal({
                   <button
                     type="submit"
                     disabled={savingProfile}
-                    className="crest-btn-primary h-9 px-5 rounded-xl text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
+                    className="crest-btn-primary h-9 px-5 rounded-xl text-xs font-medium disabled:opacity-60 cursor-pointer"
                   >
                     {savingProfile ? 'Saving...' : 'Save'}
                   </button>

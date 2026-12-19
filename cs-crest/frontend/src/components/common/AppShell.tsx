@@ -27,34 +27,41 @@ interface NavItem {
   label: string;
   to: string;
   roles: UserRole[];
+  requiresReviewQueue?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
   { label: 'Portfolio', to: '/portfolio', roles: ['STUDENT'] },
   { label: 'Submit', to: '/submit', roles: ['STUDENT'] },
   { label: 'On-Duty', to: '/od', roles: ['TEACHER', 'ADMIN'] },
-  { label: 'Verify', to: '/verification-queue', roles: ['TEACHER', 'ADMIN'] },
-  { label: 'Directory', to: '/directory', roles: ['TEACHER', 'ADMIN', 'REVIEWER'] },
+  { label: 'Verify', to: '/verification-queue', roles: ['TEACHER', 'ADMIN'], requiresReviewQueue: true },
+  { label: 'Directory', to: '/directory', roles: ['TEACHER', 'ADMIN'] },
   { label: 'Admin', to: '/admin', roles: ['ADMIN'] },
 ];
 
-const ROLE_LABELS: Record<UserRole, string> = {
-  STUDENT: 'Student',
-  TEACHER: 'Faculty',
-  ADMIN: 'Admin',
-  REVIEWER: 'Reviewer',
-};
+export function getRoleDisplayLabel(role: UserRole, canReviewQueue?: boolean): string {
+  switch (role) {
+    case 'STUDENT':
+      return 'Student';
+    case 'TEACHER':
+      return canReviewQueue ? 'Faculty · Verifier' : 'Faculty';
+    case 'ADMIN':
+      return 'Admin';
+    default:
+      return 'Faculty';
+  }
+}
 
-export function getDefaultRouteForRole(role: UserRole): string {
+export function getDefaultRouteForRole(role: UserRole, canReviewQueue?: boolean): string {
   switch (role) {
     case 'STUDENT':
       return '/portfolio';
     case 'TEACHER':
-      return '/verification-queue';
+      return canReviewQueue ? '/verification-queue' : '/od';
     case 'ADMIN':
       return '/admin';
-    case 'REVIEWER':
-      return '/directory';
+    default:
+      return '/od';
   }
 }
 
@@ -92,9 +99,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
+  const activeTheme = getPortfolioTheme(user?.portfolioTheme);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = activeTheme.id;
+    document.documentElement.dataset.themeMode = activeTheme.isDark ? 'dark' : 'light';
+  }, [activeTheme.id, activeTheme.isDark]);
+
   if (!user) return <>{children}</>;
 
-  const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
+  const visibleNav = NAV_ITEMS.filter((item) => {
+    if (!item.roles.includes(user.role)) return false;
+    if (item.requiresReviewQueue && user.role !== 'ADMIN' && !user.canReviewQueue) return false;
+    return true;
+  });
 
   const isActive = (to: string) => {
     if (to === '/portfolio') return location.pathname.startsWith('/portfolio');
@@ -106,7 +124,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setMobileNavOpen(false);
     const nextUser = await signInAsPersona(email);
     if (nextUser) {
-      navigate(getDefaultRouteForRole(nextUser.role));
+      navigate(getDefaultRouteForRole(nextUser.role, nextUser.canReviewQueue));
     }
   };
 
@@ -124,361 +142,445 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     .join('')
     .toUpperCase();
 
-  const activeTheme = getPortfolioTheme(user.portfolioTheme);
+  const userRoleLabel = getRoleDisplayLabel(user.role, user.canReviewQueue);
+  const isPortfolioRoute = location.pathname.startsWith('/portfolio');
+
+  const THEME_BG_CLASS: Record<string, string> = {
+    'executive-obsidian': 'crest-shell-grid',
+    'editorial-ivory': 'theme-bg-editorial',
+    'retro-arcade': 'theme-bg-retro-crt',
+    'indie-zine': 'theme-bg-indie-dots',
+    'midnight-gold': 'theme-bg-noir-gold',
+    'retro-mac': 'theme-bg-retro-mac',
+  };
+
+  const activeBgClass = THEME_BG_CLASS[activeTheme.id] || 'crest-shell-grid';
+  const activePillTextIsAccentInk =
+    activeTheme.id === 'retro-arcade' ||
+    activeTheme.id === 'midnight-gold' ||
+    activeTheme.id === 'indie-zine';
 
   return (
     <div
-      style={{ backgroundColor: activeTheme.shell.canvasBg }}
-      className="min-h-screen text-[#18191F] flex flex-col transition-colors duration-300"
+      style={{ backgroundColor: 'var(--app-canvas)', color: 'var(--app-ink)' }}
+      className={`min-h-screen flex flex-col transition-colors duration-300 ${activeBgClass}`}
     >
-      {/* 3-Zone Institutional Top Navigation Bar */}
-      <header
-        className={`sticky top-0 z-30 ${activeTheme.shell.headerBg} backdrop-blur-md border-b ${activeTheme.shell.headerBorder} text-white shadow-[0_4px_20px_-6px_rgba(0,0,0,0.28)] transition-colors duration-300`}
-      >
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-8">
-          {/* Zone 1: Brand Wordmark */}
-          <Link
-            to={getDefaultRouteForRole(user.role)}
-            className="group flex items-center gap-2.5 whitespace-nowrap shrink-0 text-white"
-          >
-            <motion.span
-              whileHover={{ scale: 1.07 }}
-              whileTap={{ scale: 0.94 }}
-              transition={SPRING_SNAPPY}
-              className="w-7 h-7 rounded-[3px] bg-[#2E3FD1] text-white flex items-center justify-center shrink-0 shadow-[0_2px_10px_rgba(46,63,209,0.45)]"
+      {/* Floating Architectural Command Bar */}
+      <div className="sticky top-0 z-30 px-3 sm:px-6 pt-3 pointer-events-none">
+        <header
+          style={{
+            backgroundColor: 'var(--app-bar-bg)',
+            borderColor: 'var(--app-border)',
+            color: 'var(--app-bar-text)',
+          }}
+          className="pointer-events-auto relative max-w-[1280px] mx-auto rounded-2xl border backdrop-blur-xl shadow-[0_12px_30px_-14px_rgba(15,23,42,0.22)] transition-colors duration-300"
+        >
+          <div className="h-14 px-3 sm:px-4 flex items-center justify-between gap-4">
+            {/* Zone 1: Brand Wordmark */}
+            <Link
+              to={getDefaultRouteForRole(user.role, user.canReviewQueue)}
+              className="group flex items-center gap-2.5 whitespace-nowrap shrink-0"
             >
-              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-            </motion.span>
-            <span className="font-display text-lg font-semibold tracking-tight group-hover:text-[#DCE1FF] transition-colors">
-              CS Crest
-            </span>
-          </Link>
-
-          {/* Zone 2: Role-Filtered Navigation Links with Sliding Active Bar */}
-          <nav
-            aria-label="Primary Navigation"
-            className="hidden md:flex items-center gap-7 h-full"
-          >
-            {visibleNav.map((item) => {
-              const active = isActive(item.to);
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  className={`relative h-full inline-flex items-center text-sm font-medium whitespace-nowrap shrink-0 transition-colors tracking-[0.01em] ${
-                    active ? 'text-white' : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <span>{item.label}</span>
-                  {active && (
-                    <motion.span
-                      layoutId="app-nav-active-bar"
-                      transition={SPRING_SNAPPY}
-                      className="absolute bottom-0 inset-x-0 h-[2px] bg-[#6E7BFF] shadow-[0_0_10px_rgba(110,123,255,0.7)]"
-                    />
-                  )}
-                </Link>
-              );
-            })}
-          </nav>
-
-          {/* Zone 3: Notifications & Account Control */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            {/* Notification Bell Dropdown */}
-            <div className="relative" ref={notifRef}>
-              <motion.button
-                type="button"
-                whileHover={{ y: -1 }}
+              <motion.span
+                whileHover={{ scale: 1.07, rotate: -3 }}
                 whileTap={{ scale: 0.94 }}
-                transition={{ duration: 0.14 }}
-                aria-label={`Notifications (${unreadNotifications} unread)`}
-                aria-expanded={notifOpen}
-                onClick={() => {
-                  setNotifOpen((v) => !v);
-                  setProfileOpen(false);
+                transition={SPRING_SNAPPY}
+                style={{
+                  backgroundColor: 'var(--app-accent)',
+                  color: 'var(--app-accent-ink)',
                 }}
-                className="relative w-9 h-9 rounded-[3px] border border-[#323644] bg-[#20232E] text-slate-200 hover:bg-[#2A2E3D] hover:border-[#495069] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-md"
               >
-                <Bell className="w-4 h-4" aria-hidden="true" />
-                <AnimatePresence>
-                  {unreadNotifications > 0 && (
-                    <motion.span
-                      key={unreadNotifications}
-                      initial={{ scale: 0.5, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.5, opacity: 0 }}
-                      transition={SPRING_SNAPPY}
-                      className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-[2px] bg-[#D92D20] text-white text-[10px] font-mono font-semibold flex items-center justify-center tabular-nums shadow-sm"
-                    >
-                      {unreadNotifications}
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </motion.button>
-
-              <AnimatePresence>
-                {notifOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -8, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -6, scale: 0.97 }}
-                    transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
-                    role="region"
-                    aria-label="Notifications Inbox"
-                    className="absolute right-0 mt-2 w-80 sm:w-96 bg-white text-[#18191F] border border-[#D9DDE5] rounded-[3px] shadow-2xl z-40 origin-top-right overflow-hidden"
-                  >
-                    <div className="px-4 py-3 border-b border-[#E5E8EE] bg-[#F8F9FB] flex items-center justify-between">
-                      <span className="text-xs font-semibold tracking-wide text-[#18191F]">
-                        Notifications
-                      </span>
-                      {unreadNotifications > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => markAllNotificationsRead()}
-                          className="text-xs font-medium text-[#2E3FD1] hover:underline whitespace-nowrap cursor-pointer"
-                        >
-                          Mark all read
-                        </button>
-                      )}
-                    </div>
-                    <div className="max-h-80 overflow-y-auto divide-y divide-[#ECEFF4]">
-                      {notifications.length === 0 ? (
-                        <p className="px-4 py-6 text-sm text-slate-500 text-center">
-                          No institutional notifications yet.
-                        </p>
-                      ) : (
-                        notifications.map((item, idx) => (
-                          <motion.div
-                            key={item.id}
-                            initial={{ opacity: 0, x: 8 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            transition={{
-                              duration: 0.22,
-                              delay: Math.min(idx * 0.035, 0.2),
-                              ease: EASE_OUT_EXPO,
-                            }}
-                            className={`px-4 py-3 text-left transition-colors ${
-                              item.isRead ? 'bg-white' : 'bg-[#F5F7FF]'
-                            }`}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <p className="text-xs font-semibold text-[#18191F] leading-snug">
-                                {item.title}
-                              </p>
-                              {!item.isRead && (
-                                <button
-                                  type="button"
-                                  aria-label={`Mark "${item.title}" as read`}
-                                  onClick={() => markNotificationRead(item.id)}
-                                  className="text-slate-400 hover:text-[#2E3FD1] p-0.5 shrink-0 cursor-pointer"
-                                >
-                                  <Check className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </div>
-                            <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-                              {item.message}
-                            </p>
-                            <p className="mt-1.5 text-[11px] font-mono text-slate-400 tabular-nums">
-                              {new Date(item.createdAt).toLocaleDateString('en-US', {
-                                month: 'short',
-                                day: 'numeric',
-                                year: 'numeric',
-                              })}
-                            </p>
-                          </motion.div>
-                        ))
-                      )}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* User Profile Trigger */}
-            <div className="relative" ref={profileRef}>
-              <motion.button
-                type="button"
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.97 }}
-                transition={{ duration: 0.14 }}
-                aria-label="Account menu"
-                aria-expanded={profileOpen}
-                onClick={() => {
-                  setProfileOpen((v) => !v);
-                  setNotifOpen(false);
-                }}
-                className="h-9 pl-2 pr-2.5 rounded-[3px] border border-[#323644] bg-[#20232E] hover:bg-[#2A2E3D] hover:border-[#495069] flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              </motion.span>
+              <span
+                style={{ color: 'var(--app-bar-text)' }}
+                className="font-display text-[17px] font-semibold tracking-tight transition-opacity group-hover:opacity-80"
               >
-                <span className="w-6 h-6 rounded-[2px] bg-[#2E3FD1] text-white text-[11px] font-mono font-semibold flex items-center justify-center shrink-0">
-                  {initials}
-                </span>
-                <span className="hidden sm:inline text-sm font-medium text-white max-w-[140px] truncate">
-                  {user.fullName}
-                </span>
-                <span className="hidden lg:inline text-xs text-slate-400">
-                  · {ROLE_LABELS[user.role]}
-                </span>
-                <motion.span
-                  animate={{ rotate: profileOpen ? 180 : 0 }}
-                  transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
-                  className="inline-flex"
-                >
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-                </motion.span>
-              </motion.button>
+                CS Crest
+              </span>
+            </Link>
 
-              <AnimatePresence>
-                {profileOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -8, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -6, scale: 0.97 }}
-                    transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
-                    className="absolute right-0 mt-2 w-72 bg-white text-[#18191F] border border-[#D9DDE5] rounded-2xl shadow-2xl z-40 py-2 origin-top-right"
+            {/* Zone 2: Inset Sliding-Pill Navigation Rail */}
+            <nav
+              aria-label="Primary Navigation"
+              style={{
+                backgroundColor: 'var(--app-bar-rail)',
+                borderColor: 'var(--app-border)',
+              }}
+              className="hidden md:flex items-center gap-1 p-1 rounded-xl border"
+            >
+              {visibleNav.map((item) => {
+                const active = isActive(item.to);
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    style={{
+                      color: active
+                        ? activePillTextIsAccentInk
+                          ? 'var(--app-accent-ink)'
+                          : 'var(--app-bar-text)'
+                        : 'var(--app-bar-muted)',
+                    }}
+                    className={`relative px-3.5 py-1.5 rounded-lg text-[13px] whitespace-nowrap shrink-0 transition-colors ${
+                      active ? 'font-semibold' : 'font-medium hover:opacity-100 opacity-85'
+                    }`}
                   >
-                    <div className="px-4 py-2.5 border-b border-[#ECEFF4]">
-                      <p className="text-sm font-semibold text-[#18191F]">{user.fullName}</p>
-                      <p className="text-xs font-mono text-slate-500 mt-0.5 tabular-nums">
-                        {user.institutionalId} · {ROLE_LABELS[user.role]}
-                      </p>
-                    </div>
-
-                    {/* Settings & 12-Theme Customization Studio Trigger */}
-                    <div className="py-2 border-b border-[#ECEFF4]">
-                      <p className="px-4 pb-1.5 text-[11px] font-semibold text-slate-500">
-                        Settings
-                      </p>
-                      <motion.button
-                        type="button"
-                        whileHover={{ x: 2 }}
-                        transition={{ duration: 0.14 }}
-                        onClick={() => {
-                          setProfileOpen(false);
-                          setSettingsOpen(true);
+                    {active && (
+                      <motion.span
+                        layoutId="app-nav-active-pill"
+                        transition={SPRING_SNAPPY}
+                        style={{
+                          backgroundColor: 'var(--app-bar-pill)',
+                          borderColor: 'var(--app-border)',
                         }}
-                        className="w-full px-4 py-2 text-left text-xs flex items-center justify-between gap-2 text-[#18191F] hover:bg-[#F5F7FF] transition-colors cursor-pointer"
-                      >
-                        <span className="inline-flex items-center gap-2 font-medium">
-                          <Palette className="w-3.5 h-3.5 text-[#2E3FD1]" aria-hidden="true" />
-                          <span>Themes & Portfolio Style</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 shrink-0">
-                          <span
-                            style={{ backgroundColor: activeTheme.preview.accent }}
-                            className="w-2.5 h-2.5 rounded-full inline-block border border-black/15"
-                          />
-                          <span className="max-w-[78px] truncate">{activeTheme.name}</span>
-                        </span>
-                      </motion.button>
-                    </div>
+                        className="absolute inset-0 rounded-lg border shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
 
-                    {personas.length > 0 && (
-                      <div className="py-2 border-b border-[#ECEFF4]">
-                        <p className="px-4 pb-1.5 text-[11px] font-semibold text-slate-500">
-                          Switch Profile
-                        </p>
-                        {personas.map((persona) => {
-                          const isCurrent = persona.email === user.email;
-                          return (
-                            <motion.button
-                              key={persona.id}
-                              type="button"
-                              whileHover={{ x: 2 }}
-                              transition={{ duration: 0.14 }}
-                              onClick={() => handleSwitchPersona(persona.email)}
-                              className={`w-full px-4 py-2 text-left text-xs flex items-center justify-between transition-colors cursor-pointer ${
-                                isCurrent
-                                  ? 'bg-[#F5F7FF] text-[#2E3FD1] font-semibold'
-                                  : 'text-slate-700 hover:bg-[#F8F9FB]'
+            {/* Zone 3: Notifications & Account Control */}
+            <div className="flex items-center gap-2 shrink-0">
+              {/* Notification Bell Dropdown */}
+              <div className="relative" ref={notifRef}>
+                <motion.button
+                  type="button"
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.94 }}
+                  transition={SPRING_SNAPPY}
+                  aria-label={`Notifications (${unreadNotifications} unread)`}
+                  aria-expanded={notifOpen}
+                  onClick={() => {
+                    setNotifOpen((v) => !v);
+                    setProfileOpen(false);
+                  }}
+                  style={{
+                    backgroundColor: 'var(--app-bar-rail)',
+                    borderColor: 'var(--app-border)',
+                    color: 'var(--app-bar-text)',
+                  }}
+                  className="relative w-9 h-9 rounded-xl border flex items-center justify-center transition-opacity hover:opacity-90 cursor-pointer"
+                >
+                  <Bell className="w-4 h-4" aria-hidden="true" />
+                  <AnimatePresence>
+                    {unreadNotifications > 0 && (
+                      <motion.span
+                        key={unreadNotifications}
+                        initial={{ scale: 0.5, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.5, opacity: 0 }}
+                        transition={SPRING_SNAPPY}
+                        className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-md bg-[#D92D20] text-white text-[10px] font-mono font-semibold flex items-center justify-center tabular-nums shadow-sm"
+                      >
+                        {unreadNotifications}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </motion.button>
+
+                <AnimatePresence>
+                  {notifOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                      transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+                      role="region"
+                      aria-label="Notifications Inbox"
+                      className="crest-popover absolute right-0 mt-3 w-80 sm:w-96 bg-white text-[#18191F] border border-[#CFD8EE] rounded-2xl shadow-2xl z-40 origin-top-right overflow-hidden"
+                    >
+                      <div className="px-4 py-3 border-b border-[#E5E8EE] bg-[#F8F9FB] flex items-center justify-between">
+                        <span className="text-xs font-semibold tracking-wide text-[#18191F]">
+                          Notifications
+                        </span>
+                        {unreadNotifications > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => markAllNotificationsRead()}
+                            className="text-xs font-medium text-[#2E3FD1] hover:underline whitespace-nowrap cursor-pointer"
+                          >
+                            Mark all read
+                          </button>
+                        )}
+                      </div>
+                      <div className="max-h-80 overflow-y-auto divide-y divide-[#ECEFF4]">
+                        {notifications.length === 0 ? (
+                          <p className="px-4 py-6 text-sm text-slate-500 text-center">
+                            No notifications yet.
+                          </p>
+                        ) : (
+                          notifications.map((item, idx) => (
+                            <motion.div
+                              key={item.id}
+                              initial={{ opacity: 0, x: 8 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              transition={{
+                                duration: 0.2,
+                                delay: Math.min(idx * 0.03, 0.18),
+                                ease: EASE_OUT_EXPO,
+                              }}
+                              className={`px-4 py-3 text-left transition-colors ${
+                                item.isRead ? 'bg-white' : 'bg-[#F5F7FF]'
                               }`}
                             >
-                              <span className="truncate">
-                                {persona.fullName} ({ROLE_LABELS[persona.role]})
-                              </span>
-                              {isCurrent && <UserCheck className="w-3.5 h-3.5 shrink-0" />}
-                            </motion.button>
-                          );
-                        })}
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="text-xs font-semibold text-[#18191F] leading-snug">
+                                  {item.title}
+                                </p>
+                                {!item.isRead && (
+                                  <button
+                                    type="button"
+                                    aria-label={`Mark "${item.title}" as read`}
+                                    onClick={() => markNotificationRead(item.id)}
+                                    className="text-slate-400 hover:text-[#2E3FD1] p-0.5 shrink-0 cursor-pointer"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                              <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                                {item.message}
+                              </p>
+                              <p className="mt-1.5 text-[11px] font-mono text-slate-400 tabular-nums">
+                                {new Date(item.createdAt).toLocaleDateString('en-US', {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  year: 'numeric',
+                                })}
+                              </p>
+                            </motion.div>
+                          ))
+                        )}
                       </div>
-                    )}
-
-                    <div className="pt-1">
-                      <motion.button
-                        type="button"
-                        whileHover={{ x: 2 }}
-                        transition={{ duration: 0.14 }}
-                        onClick={handleSignOut}
-                        className="w-full px-4 py-2 text-left text-xs font-medium text-[#B42318] hover:bg-[#FEF3F2] flex items-center gap-2 cursor-pointer transition-colors"
-                      >
-                        <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                        Sign Out
-                      </motion.button>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* Mobile Menu Button */}
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.94 }}
-              aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              onClick={() => setMobileNavOpen((v) => !v)}
-              className="md:hidden w-9 h-9 rounded-[3px] border border-[#323644] bg-[#20232E] flex items-center justify-center text-slate-200 cursor-pointer"
-            >
-              {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </motion.button>
-          </div>
-        </div>
-
-        {/* Animated Mobile Nav Drawer */}
-        <AnimatePresence>
-          {mobileNavOpen && (
-            <motion.nav
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
-              aria-label="Mobile Navigation"
-              className="md:hidden overflow-hidden border-t border-[#2A2D39] bg-[#1B1E28]"
-            >
-              <div className="px-4 py-3 space-y-1">
-                {visibleNav.map((item) => {
-                  const active = isActive(item.to);
-                  return (
-                    <Link
-                      key={item.to}
-                      to={item.to}
-                      onClick={() => setMobileNavOpen(false)}
-                      className={`block px-3 py-2.5 rounded-[3px] text-sm font-medium transition-colors ${
-                        active
-                          ? 'bg-[#2E3FD1] text-white'
-                          : 'text-slate-200 hover:bg-[#2B2F3D]'
-                      }`}
-                    >
-                      {item.label}
-                    </Link>
-                  );
-                })}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
-            </motion.nav>
-          )}
-        </AnimatePresence>
-        <ScrollReadingBar />
-      </header>
 
-      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-8">
+              {/* User Profile Trigger */}
+              <div className="relative" ref={profileRef}>
+                <motion.button
+                  type="button"
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.97 }}
+                  transition={SPRING_SNAPPY}
+                  aria-label="Account menu"
+                  aria-expanded={profileOpen}
+                  onClick={() => {
+                    setProfileOpen((v) => !v);
+                    setNotifOpen(false);
+                  }}
+                  style={{
+                    backgroundColor: 'var(--app-bar-rail)',
+                    borderColor: 'var(--app-border)',
+                    color: 'var(--app-bar-text)',
+                  }}
+                  className="h-9 pl-1.5 pr-2.5 rounded-xl border flex items-center gap-2 transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span
+                    style={{
+                      backgroundColor: 'var(--app-accent)',
+                      color: 'var(--app-accent-ink)',
+                    }}
+                    className="w-6 h-6 rounded-lg text-[11px] font-mono font-semibold flex items-center justify-center shrink-0"
+                  >
+                    {initials}
+                  </span>
+                  <span
+                    style={{ color: 'var(--app-bar-text)' }}
+                    className="hidden sm:inline text-[13px] font-medium max-w-[140px] truncate"
+                  >
+                    {user.fullName}
+                  </span>
+                  <motion.span
+                    animate={{ rotate: profileOpen ? 180 : 0 }}
+                    transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+                    className="inline-flex"
+                  >
+                    <ChevronDown
+                      className="w-3.5 h-3.5 opacity-65"
+                      aria-hidden="true"
+                    />
+                  </motion.span>
+                </motion.button>
+
+                <AnimatePresence>
+                  {profileOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                      transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+                      className="crest-popover absolute right-0 mt-3 w-76 bg-white text-[#18191F] border border-[#CFD8EE] rounded-2xl shadow-2xl z-40 py-2 origin-top-right"
+                    >
+                      <div className="px-4 py-2.5 border-b border-[#ECEFF4]">
+                        <p className="text-sm font-semibold text-[#18191F]">{user.fullName}</p>
+                        <p className="text-xs font-mono text-slate-500 mt-0.5 tabular-nums">
+                          {user.institutionalId} · {userRoleLabel}
+                        </p>
+                      </div>
+
+                      {/* Settings & 6-Theme Customization Studio Trigger */}
+                      <div className="py-2 border-b border-[#ECEFF4]">
+                        <p className="px-4 pb-1.5 text-[11px] font-semibold text-slate-500">
+                          Settings
+                        </p>
+                        <motion.button
+                          type="button"
+                          whileHover={{ x: 2 }}
+                          transition={{ duration: 0.14 }}
+                          onClick={() => {
+                            setProfileOpen(false);
+                            setSettingsOpen(true);
+                          }}
+                          className="w-full px-4 py-2 text-left text-xs flex items-center justify-between gap-2 text-[#18191F] hover:bg-[#F5F7FF] transition-colors cursor-pointer"
+                        >
+                          <span className="inline-flex items-center gap-2 font-medium">
+                            <Palette className="w-3.5 h-3.5 text-[#2E3FD1]" aria-hidden="true" />
+                            <span>Themes & Portfolio Style</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 shrink-0">
+                            <span
+                              style={{ backgroundColor: activeTheme.preview.accent }}
+                              className="w-2.5 h-2.5 rounded-full inline-block border border-black/15"
+                            />
+                            <span className="max-w-[78px] truncate">{activeTheme.name}</span>
+                          </span>
+                        </motion.button>
+                      </div>
+
+                      {personas.length > 0 && (
+                        <div className="py-2 border-b border-[#ECEFF4]">
+                          <p className="px-4 pb-1.5 text-[11px] font-semibold text-slate-500">
+                            Switch Profile
+                          </p>
+                          {personas.map((persona) => {
+                            const isCurrent = persona.email === user.email;
+                            const pLabel = getRoleDisplayLabel(
+                              persona.role,
+                              persona.canReviewQueue
+                            );
+                            return (
+                              <motion.button
+                                key={persona.id}
+                                type="button"
+                                whileHover={{ x: 2 }}
+                                transition={{ duration: 0.14 }}
+                                onClick={() => handleSwitchPersona(persona.email)}
+                                className={`w-full px-4 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                  isCurrent
+                                    ? 'bg-[#F5F7FF] text-[#2E3FD1] font-semibold'
+                                    : 'text-slate-700 hover:bg-[#F8F9FB]'
+                                }`}
+                              >
+                                <span className="truncate">
+                                  {persona.fullName}
+                                  <span className="text-slate-400 font-normal"> · {pLabel}</span>
+                                </span>
+                                {isCurrent && <UserCheck className="w-3.5 h-3.5 shrink-0" />}
+                              </motion.button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="pt-1">
+                        <motion.button
+                          type="button"
+                          whileHover={{ x: 2 }}
+                          transition={{ duration: 0.14 }}
+                          onClick={handleSignOut}
+                          className="w-full px-4 py-2 text-left text-xs font-medium text-[#B42318] hover:bg-[#FEF3F2] flex items-center gap-2 cursor-pointer transition-colors"
+                        >
+                          <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                          Sign Out
+                        </motion.button>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* Mobile Menu Button */}
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.94 }}
+                aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                onClick={() => setMobileNavOpen((v) => !v)}
+                style={{
+                  backgroundColor: 'var(--app-bar-rail)',
+                  borderColor: 'var(--app-border)',
+                  color: 'var(--app-bar-text)',
+                }}
+                className="md:hidden w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer"
+              >
+                {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              </motion.button>
+            </div>
+          </div>
+
+          {/* Animated Mobile Nav Drawer */}
+          <AnimatePresence>
+            {mobileNavOpen && (
+              <motion.nav
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+                aria-label="Mobile Navigation"
+                style={{ borderColor: 'var(--app-divider)' }}
+                className="md:hidden overflow-hidden border-t"
+              >
+                <div className="px-3 py-2.5 grid grid-cols-2 gap-1.5">
+                  {visibleNav.map((item) => {
+                    const active = isActive(item.to);
+                    return (
+                      <Link
+                        key={item.to}
+                        to={item.to}
+                        onClick={() => setMobileNavOpen(false)}
+                        style={
+                          active
+                            ? {
+                                backgroundColor: 'var(--app-accent)',
+                                color: 'var(--app-accent-ink)',
+                              }
+                            : { color: 'var(--app-bar-text)' }
+                        }
+                        className="px-3 py-2.5 rounded-xl text-sm font-medium text-center transition-opacity hover:opacity-85"
+                      >
+                        {item.label}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </motion.nav>
+            )}
+          </AnimatePresence>
+          <ScrollReadingBar />
+        </header>
+      </div>
+
+      <main
+        className={`flex-1 w-full max-w-[1280px] mx-auto px-3 sm:px-6 py-6 sm:py-8 ${
+          isPortfolioRoute ? '' : 'crest-themed-scope'
+        }`}
+      >
         <PageTransition key={location.pathname}>{children}</PageTransition>
       </main>
 
       <footer
-        className={`border-t mt-auto transition-colors duration-300 ${
-          activeTheme.isDark
-            ? 'border-white/10 bg-[#0F1118]/90 text-slate-400'
-            : 'border-[#D9DDE5] bg-white/90 text-slate-500'
-        }`}
+        style={{
+          backgroundColor: 'var(--app-bar-bg)',
+          borderColor: 'var(--app-border)',
+          color: 'var(--app-ink-muted)',
+        }}
+        className="border-t mt-auto backdrop-blur-md transition-colors duration-300"
       >
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
           <span>CS Crest</span>
