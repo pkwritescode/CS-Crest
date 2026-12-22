@@ -37,7 +37,7 @@ export function buildPortfolioTranscriptPdf(
       .text('OFFICIAL VERIFIED STUDENT ACHIEVEMENT TRANSCRIPT', 50, 52);
     doc
       .fontSize(8.5)
-      .text('cscrest.institutional.edu', doc.page.width - 180, 32, {
+      .text('csacademy.in', doc.page.width - 180, 32, {
         width: 130,
         align: 'right',
       });

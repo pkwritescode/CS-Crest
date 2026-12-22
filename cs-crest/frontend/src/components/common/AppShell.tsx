@@ -9,7 +9,6 @@ import {
   Menu,
   Palette,
   ShieldCheck,
-  UserCheck,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
@@ -21,6 +20,7 @@ import {
   ScrollReadingBar,
 } from '../motion/MotionPrimitives.tsx';
 import { ThemeSettingsModal } from './ThemeSettingsModal.tsx';
+import { AntigravityParticles } from '../motion/AntigravityParticles.tsx';
 import type { UserRole } from '../../types/crest.ts';
 
 interface NavItem {
@@ -57,7 +57,7 @@ export function getDefaultRouteForRole(role: UserRole, canReviewQueue?: boolean)
     case 'STUDENT':
       return '/portfolio';
     case 'TEACHER':
-      return canReviewQueue ? '/verification-queue' : '/od';
+      return '/od';
     case 'ADMIN':
       return '/admin';
     default:
@@ -68,10 +68,8 @@ export function getDefaultRouteForRole(role: UserRole, canReviewQueue?: boolean)
 export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     user,
-    personas,
     notifications,
     unreadNotifications,
-    signInAsPersona,
     signOut,
     markNotificationRead,
     markAllNotificationsRead,
@@ -119,15 +117,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return location.pathname === to || location.pathname.startsWith(`${to}/`);
   };
 
-  const handleSwitchPersona = async (email: string) => {
-    setProfileOpen(false);
-    setMobileNavOpen(false);
-    const nextUser = await signInAsPersona(email);
-    if (nextUser) {
-      navigate(getDefaultRouteForRole(nextUser.role, nextUser.canReviewQueue));
-    }
-  };
-
   const handleSignOut = async () => {
     setProfileOpen(false);
     await signOut();
@@ -163,8 +152,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div
       style={{ backgroundColor: 'var(--app-canvas)', color: 'var(--app-ink)' }}
-      className={`min-h-screen flex flex-col transition-colors duration-300 ${activeBgClass}`}
+      className="relative min-h-screen flex flex-col transition-colors duration-300"
     >
+      {/* Subtle interactive isometric dot ripple behind app pages */}
+      <AntigravityParticles
+        mode={activeTheme.isDark ? 'dark' : 'light'}
+        intensity="subtle"
+        className="z-0"
+      />
+
       {/* Floating Architectural Command Bar */}
       <div className="sticky top-0 z-30 px-3 sm:px-6 pt-3 pointer-events-none">
         <header
@@ -454,41 +450,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </motion.button>
                       </div>
 
-                      {personas.length > 0 && (
-                        <div className="py-2 border-b border-[#ECEFF4]">
-                          <p className="px-4 pb-1.5 text-[11px] font-semibold text-slate-500">
-                            Switch Profile
-                          </p>
-                          {personas.map((persona) => {
-                            const isCurrent = persona.email === user.email;
-                            const pLabel = getRoleDisplayLabel(
-                              persona.role,
-                              persona.canReviewQueue
-                            );
-                            return (
-                              <motion.button
-                                key={persona.id}
-                                type="button"
-                                whileHover={{ x: 2 }}
-                                transition={{ duration: 0.14 }}
-                                onClick={() => handleSwitchPersona(persona.email)}
-                                className={`w-full px-4 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                                  isCurrent
-                                    ? 'bg-[#F5F7FF] text-[#2E3FD1] font-semibold'
-                                    : 'text-slate-700 hover:bg-[#F8F9FB]'
-                                }`}
-                              >
-                                <span className="truncate">
-                                  {persona.fullName}
-                                  <span className="text-slate-400 font-normal"> · {pLabel}</span>
-                                </span>
-                                {isCurrent && <UserCheck className="w-3.5 h-3.5 shrink-0" />}
-                              </motion.button>
-                            );
-                          })}
-                        </div>
-                      )}
-
                       <div className="pt-1">
                         <motion.button
                           type="button"
@@ -567,7 +528,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <main
-        className={`flex-1 w-full max-w-[1280px] mx-auto px-3 sm:px-6 py-6 sm:py-8 ${
+        className={`relative z-10 flex-1 w-full max-w-[1280px] mx-auto px-3 sm:px-6 py-6 sm:py-8 ${
           isPortfolioRoute ? '' : 'crest-themed-scope'
         }`}
       >
@@ -580,11 +541,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           borderColor: 'var(--app-border)',
           color: 'var(--app-ink-muted)',
         }}
-        className="border-t mt-auto backdrop-blur-md transition-colors duration-300"
+        className="relative z-10 border-t mt-auto backdrop-blur-md transition-colors duration-300"
       >
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <span>CS Crest</span>
-          <span className="font-mono opacity-80">cscrest.institutional.edu</span>
+          <div className="flex items-center gap-3">
+            {user.role === 'ADMIN' && (
+              <Link
+                to="/admin"
+                style={{
+                  backgroundColor: 'var(--app-bar-rail)',
+                  borderColor: 'var(--app-border)',
+                  color: 'var(--app-bar-text)',
+                }}
+                className="h-8 px-3 rounded-lg border font-medium inline-flex items-center gap-1.5 hover:opacity-85 transition-opacity"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                Admin
+              </Link>
+            )}
+            <span className="font-mono opacity-80">csacademy.in</span>
+          </div>
         </div>
       </footer>
 

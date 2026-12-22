@@ -14,6 +14,12 @@ export type OdStatus =
   | 'CONFIRMED'
   | 'CANCELLED';
 
+export type PrincipalApprovalStatus =
+  | 'PENDING'
+  | 'APPROVED'
+  | 'CHANGES_REQUESTED'
+  | 'REJECTED';
+
 export type OdAttendanceStatus = 'STAGED' | 'CONFIRMED' | 'ABSENT';
 
 export type AchievementLevel =
@@ -222,6 +228,11 @@ export interface OdRequestItem {
   organizingBody: string;
   escortingTeachers: string | null;
   status: OdStatus;
+  principalApprovalStatus: PrincipalApprovalStatus;
+  principalDecisionNote: string | null;
+  principalDecidedByEmail: string | null;
+  principalDecidedAt: string | null;
+  principalExpiresAt: string | null;
   postEventOutcome: string | null;
   promptSentAt: string | null;
   confirmedAt: string | null;

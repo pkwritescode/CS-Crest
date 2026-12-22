@@ -22,7 +22,6 @@ import {
   requireAuth,
   requireReviewQueue,
   requireRole,
-  signInstitutionalSessionToken,
 } from '../../backend/middleware/auth.ts';
 import {
   canVerifySubmission,
@@ -42,6 +41,11 @@ import {
 } from '../../backend/services/storageService.ts';
 import { buildPortfolioTranscriptPdf } from '../../backend/services/pdfService.ts';
 import { syncOdLifecycleTransitions } from '../../backend/services/schedulerService.ts';
+import {
+  sendOdApprovalEmail,
+  verifyOdDecisionToken,
+} from '../../backend/services/emailService.ts';
+import { syncPrincipalEmailReplies } from '../../backend/services/emailReplyService.ts';
 import type {
   AdminAnalyticsPayload,
   AchievementLevel,
@@ -61,13 +65,6 @@ const upload = multer({
   limits: { fileSize: MAX_EVIDENCE_BYTES },
 });
 
-const SANDBOX_PERSONA_EMAILS = [
-  'aanya.sharma@cscrest.institutional.edu',
-  'arjun.mehta@cscrest.institutional.edu',
-  'marcus.reid@cscrest.institutional.edu',
-  'elena.vance@cscrest.institutional.edu',
-];
-
 function getClientIp(req: express.Request): string {
   const fwd = req.headers['x-forwarded-for'];
   if (typeof fwd === 'string' && fwd.length > 0) {
@@ -76,130 +73,7 @@ function getClientIp(req: express.Request): string {
   return (req.ip || '127.0.0.1').slice(0, 64);
 }
 
-// ---------- AUTH & PERSONA ACCESS ----------
-
-router.get('/auth/personas', async (_req, res) => {
-  try {
-    const rows = await db
-      .select({
-        id: users.id,
-        fullName: users.fullName,
-        email: users.email,
-        role: users.role,
-        canReviewQueue: users.canReviewQueue,
-        institutionalId: users.institutionalId,
-      })
-      .from(users)
-      .where(inArray(users.email, SANDBOX_PERSONA_EMAILS));
-
-    const order: Record<UserRole, number> = {
-      STUDENT: 1,
-      TEACHER: 2,
-      ADMIN: 3,
-      REVIEWER: 4,
-    };
-    const normalized = rows
-      .filter((r) => r.role !== 'REVIEWER')
-      .map((r) => ({
-        ...r,
-        canReviewQueue: r.role === 'ADMIN' || Boolean(r.canReviewQueue),
-      }))
-      .sort((a, b) => {
-        if (order[a.role] !== order[b.role]) return order[a.role] - order[b.role];
-        return Number(b.canReviewQueue) - Number(a.canReviewQueue);
-      });
-    return res.json({ success: true, data: normalized });
-  } catch (error) {
-    console.error('Failed to load institutional personas:', error);
-    return res.status(500).json({
-      success: false,
-      error: { code: 'DB_ERROR', message: 'Unable to load institutional directory accounts.' },
-    });
-  }
-});
-
-router.post('/auth/demo-session', async (req, res) => {
-  const parsed = z.object({ email: z.string().email() }).safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({
-      success: false,
-      error: { code: 'VALIDATION_ERROR', message: 'Valid institutional email is required.' },
-    });
-  }
-
-  const email = parsed.data.email.trim().toLowerCase();
-  if (!SANDBOX_PERSONA_EMAILS.includes(email)) {
-    return res.status(403).json({
-      success: false,
-      error: {
-        code: 'PERSONA_NOT_ALLOWED',
-        message: 'Direct preview access is restricted to designated sandbox personas. Please use Institutional Google SSO.',
-      },
-    });
-  }
-
-  try {
-    const found = await db
-      .select()
-      .from(users)
-      .where(and(eq(users.email, email), eq(users.isActive, true)))
-      .limit(1);
-    const user = found[0];
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        error: { code: 'USER_NOT_FOUND', message: 'Institutional persona record not found.' },
-      });
-    }
-
-    let profile = null;
-    if (user.role === 'STUDENT') {
-      const pRows = await db
-        .select()
-        .from(studentProfiles)
-        .where(eq(studentProfiles.userId, user.id))
-        .limit(1);
-      if (pRows[0]) {
-        profile = {
-          rollNumber: pRows[0].rollNumber,
-          grade: pRows[0].grade,
-          section: pRows[0].section,
-          house: pRows[0].house,
-          academicFocus: pRows[0].academicFocus,
-          portraitUrl: pRows[0].portraitUrl,
-          portfolioBio: pRows[0].portfolioBio,
-          enrollmentYear: pRows[0].enrollmentYear,
-        };
-      }
-    }
-
-    const token = signInstitutionalSessionToken(user.id);
-    return res.json({
-      success: true,
-      data: {
-        accessToken: token,
-        user: {
-          id: user.id,
-          institutionalId: user.institutionalId,
-          email: user.email,
-          fullName: user.fullName,
-          role: user.role,
-          avatarUrl: user.avatarUrl,
-          portfolioTheme: user.portfolioTheme || 'executive-obsidian',
-          canReviewQueue: user.role === 'ADMIN' || Boolean(user.canReviewQueue),
-          mfaEnabled: user.mfaEnabled,
-          studentProfile: profile,
-        },
-      },
-    });
-  } catch (error) {
-    console.error('Demo session creation failed:', error);
-    return res.status(500).json({
-      success: false,
-      error: { code: 'AUTH_ERROR', message: 'Unable to establish institutional session.' },
-    });
-  }
-});
+// ---------- AUTH (Firebase Google SSO only) ----------
 
 router.post('/auth/session', requireAuth, (req: AuthRequest, res) => {
   return res.json({ success: true, data: { user: req.authUser } });
@@ -1286,6 +1160,11 @@ router.get(
           organizingBody: odRequests.organizingBody,
           escortingTeachers: odRequests.escortingTeachers,
           status: odRequests.status,
+          principalApprovalStatus: odRequests.principalApprovalStatus,
+          principalDecisionNote: odRequests.principalDecisionNote,
+          principalDecidedByEmail: odRequests.principalDecidedByEmail,
+          principalDecidedAt: odRequests.principalDecidedAt,
+          principalExpiresAt: odRequests.principalExpiresAt,
           postEventOutcome: odRequests.postEventOutcome,
           promptSentAt: odRequests.promptSentAt,
           confirmedAt: odRequests.confirmedAt,
@@ -1298,21 +1177,55 @@ router.get(
         .innerJoin(achievementCategories, eq(achievementCategories.id, odRequests.categoryId))
         .orderBy(desc(odRequests.createdAt));
 
-      const filteredOds = odRows.filter((od) => {
-        if (tab === 'post_event' && od.status !== 'AWAITING_CONFIRMATION') return false;
-        if (tab === 'active' && od.status !== 'PENDING_EVENT') return false;
-        if (tab === 'my_submissions' && od.coordinatorId !== req.authUser!.id) return false;
-        if (
-          search &&
-          !od.eventTitle.toLowerCase().includes(search) &&
-          !od.odCode.toLowerCase().includes(search) &&
-          !od.organizingBody.toLowerCase().includes(search) &&
-          !od.venue.toLowerCase().includes(search)
-        ) {
-          return false;
+      const priorityOf = (od: (typeof odRows)[number]): number => {
+        if (od.status === 'AWAITING_CONFIRMATION' && od.principalApprovalStatus !== 'REJECTED') {
+          return 0;
         }
-        return true;
-      });
+        if (od.principalApprovalStatus === 'PENDING' && od.status !== 'CANCELLED') {
+          return 1;
+        }
+        if (od.principalApprovalStatus === 'CHANGES_REQUESTED') {
+          return 2;
+        }
+        if (od.status === 'PENDING_EVENT') {
+          return 3;
+        }
+        if (od.status === 'CONFIRMED') {
+          return 4;
+        }
+        return 5;
+      };
+
+      const filteredOds = odRows
+        .filter((od) => {
+          if (tab === 'post_event' && od.status !== 'AWAITING_CONFIRMATION') return false;
+          if (tab === 'active' && od.status !== 'PENDING_EVENT') return false;
+          if (
+            tab === 'rejected' &&
+            od.principalApprovalStatus !== 'REJECTED' &&
+            od.principalApprovalStatus !== 'CHANGES_REQUESTED' &&
+            od.status !== 'CANCELLED'
+          ) {
+            return false;
+          }
+          if (tab === 'my_submissions' && od.coordinatorId !== req.authUser!.id) return false;
+          if (
+            search &&
+            !od.eventTitle.toLowerCase().includes(search) &&
+            !od.odCode.toLowerCase().includes(search) &&
+            !od.organizingBody.toLowerCase().includes(search) &&
+            !od.venue.toLowerCase().includes(search)
+          ) {
+            return false;
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          const pa = priorityOf(a);
+          const pb = priorityOf(b);
+          if (pa !== pb) return pa - pb;
+          return b.createdAt.getTime() - a.createdAt.getTime();
+        });
 
       const odIds = filteredOds.map((o) => o.id);
       const rosterRows =
@@ -1354,6 +1267,11 @@ router.get(
 
       const items: OdRequestItem[] = filteredOds.map((od) => ({
         ...od,
+        principalApprovalStatus: od.principalApprovalStatus || 'PENDING',
+        principalDecisionNote: od.principalDecisionNote ?? null,
+        principalDecidedByEmail: od.principalDecidedByEmail ?? null,
+        principalDecidedAt: od.principalDecidedAt ? od.principalDecidedAt.toISOString() : null,
+        principalExpiresAt: od.principalExpiresAt ? od.principalExpiresAt.toISOString() : null,
         promptSentAt: od.promptSentAt ? od.promptSentAt.toISOString() : null,
         confirmedAt: od.confirmedAt ? od.confirmedAt.toISOString() : null,
         createdAt: od.createdAt.toISOString(),
@@ -1455,12 +1373,17 @@ router.post(
         });
       }
 
-      // Generate sequential human-readable OD code
-      const existingCount = await db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(odRequests);
-      const nextNum = 1052 + (existingCount[0]?.count ?? 0);
-      const odCode = `OD #${nextNum}`;
+      // Generate sequential human-readable OD code (safe after deletions)
+      const existingCodes = await db.select({ odCode: odRequests.odCode }).from(odRequests);
+      let maxNum = 1051;
+      for (const row of existingCodes) {
+        const match = row.odCode.match(/(\d+)/);
+        if (match) {
+          const parsed = Number(match[1]);
+          if (Number.isFinite(parsed) && parsed > maxNum) maxNum = parsed;
+        }
+      }
+      const odCode = `OD #${maxNum + 1}`;
       const todayIso = new Date().toISOString().slice(0, 10);
       const initialStatus =
         input.end_date <= todayIso ? 'AWAITING_CONFIRMATION' : 'PENDING_EVENT';
@@ -1511,6 +1434,47 @@ router.post(
         return od;
       });
 
+      const rosterStudents = await db
+        .select({
+          fullName: users.fullName,
+          institutionalId: users.institutionalId,
+        })
+        .from(users)
+        .where(inArray(users.id, input.student_ids));
+
+      let emailNotification: { sent: boolean; recipient: string; reason?: string } = {
+        sent: false,
+        recipient: process.env.OD_APPROVAL_EMAIL || 'ineedgeminipro1001@gmail.com',
+      };
+      try {
+        const result = await sendOdApprovalEmail({
+          odId: created.id,
+          odCode: created.odCode,
+          eventTitle: created.eventTitle,
+          eventType: created.eventType,
+          startDate: created.startDate,
+          endDate: created.endDate,
+          venue: created.venue,
+          organizingBody: created.organizingBody,
+          escortingTeachers: created.escortingTeachers || req.authUser!.fullName,
+          coordinatorName: req.authUser!.fullName,
+          coordinatorEmail: req.authUser!.email,
+          students: rosterStudents,
+        });
+        emailNotification = {
+          sent: result.sent,
+          recipient: result.recipient,
+          reason: result.reason,
+        };
+      } catch (emailErr) {
+        console.error('Failed to send OD approval email:', emailErr);
+        emailNotification = {
+          sent: false,
+          recipient: process.env.OD_APPROVAL_EMAIL || 'ineedgeminipro1001@gmail.com',
+          reason: 'SMTP_SEND_FAILED',
+        };
+      }
+
       return res.status(201).json({
         success: true,
         data: {
@@ -1518,6 +1482,7 @@ router.post(
           odCode: created.odCode,
           status: created.status,
           stagedCount: input.student_ids.length,
+          emailNotification,
         },
       });
     } catch (error) {
@@ -1525,6 +1490,790 @@ router.post(
       return res.status(500).json({
         success: false,
         error: { code: 'OD_CREATE_ERROR', message: 'Failed to create On-Duty request.' },
+      });
+    }
+  }
+);
+
+function renderEmailDecisionPage(params: {
+  title: string;
+  heading: string;
+  message: string;
+  accentColor: string;
+  odCode?: string;
+  eventTitle?: string;
+}): string {
+  const esc = (s: string) =>
+    s
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>${esc(params.title)} · CS Crest</title>
+  </head>
+  <body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:24px;color:#0f172a;">
+    <main style="max-width:460px;width:100%;background:#ffffff;border:1px solid #d6deef;border-radius:16px;overflow:hidden;box-shadow:0 16px 36px -18px rgba(15,23,42,0.2);">
+      <div style="height:6px;background:${params.accentColor};"></div>
+      <div style="padding:28px 28px 26px;">
+        <div style="font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;margin-bottom:8px;">
+          CS Crest · OD Email Review
+        </div>
+        <h1 style="margin:0 0 10px;font-size:22px;font-weight:600;color:#0f172a;">${esc(
+          params.heading
+        )}</h1>
+        ${
+          params.odCode
+            ? `<div style="margin:0 0 14px;font-size:13px;font-family:monospace;color:#334155;background:#f1f5f9;padding:8px 12px;border-radius:8px;">${esc(
+                params.odCode
+              )}${params.eventTitle ? ` — ${esc(params.eventTitle)}` : ''}</div>`
+            : ''
+        }
+        <p style="margin:0 0 18px;font-size:14px;line-height:1.55;color:#475569;">${esc(
+          params.message
+        )}</p>
+        <p style="margin:0;font-size:12px;color:#94a3b8;">You can safely close this tab and return to your email.</p>
+      </div>
+    </main>
+  </body>
+</html>`;
+}
+
+function renderEmailNoteFormPage(params: {
+  mode: 'suggest' | 'reject';
+  odId: string;
+  token: string;
+  odCode: string;
+  eventTitle: string;
+  startDate: string;
+  endDate: string;
+  venue: string;
+  recipient: string;
+}): string {
+  const esc = (s: string) =>
+    s
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+  const isSuggest = params.mode === 'suggest';
+  const accent = isSuggest ? '#d97706' : '#dc2626';
+  const heading = isSuggest ? 'Suggest changes for OD request' : 'Reject OD request';
+  const label = isSuggest ? "Principal's suggestions for changes" : "Principal's rejection note";
+  const placeholder = isSuggest
+    ? 'Describe what should be updated before re-applying (e.g., change dates, adjust roster, update venue)...'
+    : 'Explain why this On-Duty request is being rejected (visible to the faculty coordinator)...';
+  const buttonText = isSuggest ? 'Send Suggestions' : 'Confirm Rejection';
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>${esc(isSuggest ? `Suggest Changes ${params.odCode}` : `Reject ${params.odCode}`)} · CS Crest</title>
+  </head>
+  <body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:24px;color:#0f172a;">
+    <main style="max-width:500px;width:100%;background:#ffffff;border:1px solid #d6deef;border-radius:16px;overflow:hidden;box-shadow:0 16px 36px -18px rgba(15,23,42,0.2);">
+      <div style="height:6px;background:${accent};"></div>
+      <div style="padding:28px;">
+        <div style="font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;margin-bottom:8px;">
+          CS Crest · Principal OD Review
+        </div>
+        <h1 style="margin:0 0 10px;font-size:22px;font-weight:600;color:#0f172a;">${esc(heading)}</h1>
+        <div style="margin:0 0 16px;font-size:13px;color:#334155;background:#f8fafc;border:1px solid #e2e8f0;padding:10px 12px;border-radius:10px;">
+          <div style="font-family:monospace;font-weight:600;color:${accent};">${esc(params.odCode)} — ${esc(params.eventTitle)}</div>
+          <div style="margin-top:4px;font-size:12px;color:#64748b;">${esc(params.startDate)} to ${esc(params.endDate)} · ${esc(params.venue)}</div>
+        </div>
+        <form method="POST" action="/api/v1/od-requests/${encodeURIComponent(params.odId)}/email-decision">
+          <input type="hidden" name="token" value="${esc(params.token)}" />
+          <label for="principal-note" style="display:block;font-size:13px;font-weight:600;color:#0f172a;margin-bottom:6px;">
+            ${esc(label)} <span style="color:${accent};">*</span>
+          </label>
+          <textarea
+            id="principal-note"
+            name="note"
+            rows="4"
+            required
+            maxlength="500"
+            placeholder="${esc(placeholder)}"
+            style="width:100%;box-sizing:border-box;padding:10px 12px;font-family:inherit;font-size:14px;border:1px solid #cbd5e1;border-radius:10px;resize:vertical;color:#0f172a;margin-bottom:12px;"
+          ></textarea>
+          <p style="margin:0 0 16px;font-size:12px;color:#64748b;">
+            The teacher can edit and re-apply within 30 days. After 30 days without re-applying, the request is automatically removed.
+          </p>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <span style="font-size:12px;color:#64748b;">Reviewer: ${esc(params.recipient)}</span>
+            <button
+              type="submit"
+              style="padding:10px 20px;background:${accent};color:#ffffff;border:none;border-radius:9px;font-size:14px;font-weight:600;cursor:pointer;"
+            >
+              ${esc(buttonText)}
+            </button>
+          </div>
+        </form>
+      </div>
+    </main>
+  </body>
+</html>`;
+}
+
+async function applyOdEmailDecision(
+  req: express.Request,
+  res: express.Response,
+  params: { odId: string; token: string; note?: string }
+) {
+  const { odId, token } = params;
+  const trimmedNote = (params.note || '').trim().slice(0, 500);
+
+  if (!z.string().uuid().safeParse(odId).success || !token) {
+    return res
+      .status(400)
+      .send(
+        renderEmailDecisionPage({
+          title: 'Invalid Link',
+          heading: 'Invalid approval link',
+          message: 'This OD approval link is missing required parameters or malformed.',
+          accentColor: '#dc2626',
+        })
+      );
+  }
+
+  const payload = verifyOdDecisionToken(token);
+  if (!payload || payload.odId !== odId) {
+    return res
+      .status(401)
+      .send(
+        renderEmailDecisionPage({
+          title: 'Expired or Invalid Link',
+          heading: 'Link expired or invalid',
+          message: 'This approval link is no longer valid. Please review the request inside CS Crest.',
+          accentColor: '#dc2626',
+        })
+      );
+  }
+
+  try {
+    const [od] = await db.select().from(odRequests).where(eq(odRequests.id, odId)).limit(1);
+    if (!od) {
+      return res
+        .status(404)
+        .send(
+          renderEmailDecisionPage({
+            title: 'Not Found',
+            heading: 'OD request not found',
+            message: 'This On-Duty request no longer exists in the system.',
+            accentColor: '#64748b',
+          })
+        );
+    }
+
+    if (
+      od.principalApprovalStatus !== 'PENDING' ||
+      od.status === 'CONFIRMED' ||
+      od.status === 'CANCELLED'
+    ) {
+      const label =
+        od.principalApprovalStatus === 'REJECTED' || od.status === 'CANCELLED'
+          ? 'rejected'
+          : od.principalApprovalStatus === 'CHANGES_REQUESTED'
+            ? 'returned with suggestions'
+            : 'approved';
+      return res.status(200).send(
+        renderEmailDecisionPage({
+          title: 'Already Decided',
+          heading: `Already ${label}`,
+          message: od.principalDecisionNote
+            ? `No further action was taken. Recorded note: "${od.principalDecisionNote}"`
+            : `No further action was taken because this OD request is already ${label}.`,
+          accentColor: '#64748b',
+          odCode: od.odCode,
+          eventTitle: od.eventTitle,
+        })
+      );
+    }
+
+    const isApprove = payload.action === 'approve';
+    const isSuggest = payload.action === 'suggest';
+    const nextStatus = isApprove
+      ? 'CONFIRMED'
+      : isSuggest
+        ? od.status
+        : 'CANCELLED';
+    const principalStatus = isApprove
+      ? 'APPROVED'
+      : isSuggest
+        ? 'CHANGES_REQUESTED'
+        : 'REJECTED';
+    const now = new Date();
+    const expiresAt = isApprove ? null : new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const finalNote = isApprove
+      ? trimmedNote || null
+      : isSuggest
+        ? trimmedNote || 'Please review and update details before re-applying.'
+        : trimmedNote || 'Rejected by Principal without additional note.';
+    const outcomeText = isApprove
+      ? `Approved by Principal (${payload.recipient})`
+      : isSuggest
+        ? `Changes suggested by Principal (${payload.recipient}): ${finalNote}`
+        : `Rejected by Principal (${payload.recipient}): ${finalNote}`;
+    const level: AchievementLevel =
+      od.eventType === 'MUN' || od.eventType === 'OLYMPIAD' ? 'NATIONAL' : 'INTER_SCHOOL';
+
+    const publishedCount = await db.transaction(async (tx) => {
+      await tx
+        .update(odRequests)
+        .set({
+          status: nextStatus,
+          principalApprovalStatus: principalStatus,
+          principalDecisionNote: finalNote,
+          principalDecidedByEmail: payload.recipient,
+          principalDecidedAt: now,
+          principalExpiresAt: expiresAt,
+          postEventOutcome: outcomeText,
+          confirmedAt: isApprove ? now : null,
+          slaEscalated: false,
+        })
+        .where(eq(odRequests.id, od.id));
+
+      let published = 0;
+      if (isApprove) {
+        const roster = await tx
+          .select()
+          .from(odRosterStudents)
+          .where(eq(odRosterStudents.odRequestId, od.id));
+
+        for (const member of roster) {
+          await tx
+            .update(odRosterStudents)
+            .set({ attendanceStatus: 'CONFIRMED' })
+            .where(eq(odRosterStudents.id, member.id));
+
+          const [entry] = await tx
+            .insert(portfolioEntries)
+            .values({
+              studentId: member.studentId,
+              academicYearId: od.academicYearId,
+              categoryId: od.categoryId,
+              sourceType: 'SCHOOL_OD',
+              odRequestId: od.id,
+              title: od.eventTitle,
+              achievementLevel: level,
+              outcomeSummary: member.individualOutcome
+                ? `${member.individualOutcome}. ${outcomeText}`
+                : outcomeText,
+              eventDate: od.endDate,
+              verifierId: od.coordinatorId,
+              provenanceLabel: formatProvenanceLabel('SCHOOL_OD', od.odCode),
+              verificationTimestamp: now,
+              isRevoked: false,
+            })
+            .returning();
+
+          await tx.insert(notifications).values({
+            recipientId: member.studentId,
+            type: 'PORTFOLIO_UPDATED',
+            title: 'Official Participation Published',
+            message: `${od.eventTitle} (${od.odCode}) was approved by the Principal (${payload.recipient}) and added to your verified portfolio.`,
+            referenceType: 'PORTFOLIO_ENTRY',
+            referenceId: entry.id,
+          });
+          published += 1;
+        }
+      } else if (!isSuggest) {
+        await tx
+          .update(odRosterStudents)
+          .set({ attendanceStatus: 'ABSENT' })
+          .where(eq(odRosterStudents.odRequestId, od.id));
+      }
+
+      const auditAction = isApprove
+        ? 'OD_EMAIL_APPROVED'
+        : isSuggest
+          ? 'OD_EMAIL_CHANGES_REQUESTED'
+          : 'OD_EMAIL_REJECTED';
+
+      await tx.insert(auditLogs).values({
+        actorId: od.coordinatorId,
+        action: auditAction,
+        entityType: 'OD_REQUEST',
+        entityId: od.id,
+        previousState: { status: od.status, principalApprovalStatus: od.principalApprovalStatus },
+        newState: {
+          status: nextStatus,
+          principalApprovalStatus: principalStatus,
+          principalDecisionNote: finalNote,
+          principalExpiresAt: expiresAt ? expiresAt.toISOString() : null,
+          publishedCount: published,
+          decidedByEmail: payload.recipient,
+          via: 'EMAIL_LINK',
+        },
+        reason: finalNote || `Approved via email link by ${payload.recipient}`,
+        ipAddress: getClientIp(req),
+      });
+
+      await tx.insert(notifications).values({
+        recipientId: od.coordinatorId,
+        type: 'OD_CONFIRMATION_PROMPT',
+        title: isApprove
+          ? `${od.odCode} Approved by Principal`
+          : isSuggest
+            ? `${od.odCode} — Changes Suggested by Principal`
+            : `${od.odCode} Rejected by Principal`,
+        message: isApprove
+          ? `${od.eventTitle} was approved by Principal (${payload.recipient}) and added as verified to ${published} student portfolio(s).`
+          : isSuggest
+            ? `${od.eventTitle} needs updates before re-applying (auto-removes in 30 days). Suggestions: ${finalNote}`
+            : `${od.eventTitle} was rejected by Principal (${payload.recipient}) and will auto-remove in 30 days unless re-applied. Note: ${finalNote}`,
+        referenceType: 'OD_REQUEST',
+        referenceId: od.id,
+      });
+
+      return published;
+    });
+
+    return res.status(200).send(
+      renderEmailDecisionPage({
+        title: isApprove ? 'OD Approved' : isSuggest ? 'Suggestions Sent' : 'OD Rejected',
+        heading: isApprove
+          ? 'OD request approved'
+          : isSuggest
+            ? 'Suggestions sent to coordinator'
+            : 'OD request rejected',
+        message: isApprove
+          ? `The request is now Principal Approved, verified, and automatically published to ${publishedCount} student portfolio(s).`
+          : isSuggest
+            ? `Your suggestions were saved ("${finalNote}"). The teacher can edit and re-apply within 30 days.`
+            : `The request has been marked Rejected with your note ("${finalNote}"). It will auto-remove in 30 days unless edited and re-applied.`,
+        accentColor: isApprove ? '#059669' : isSuggest ? '#d97706' : '#dc2626',
+        odCode: od.odCode,
+        eventTitle: od.eventTitle,
+      })
+    );
+  } catch (error) {
+    console.error('OD email decision failed:', error);
+    return res
+      .status(500)
+      .send(
+        renderEmailDecisionPage({
+          title: 'Error',
+          heading: 'Unable to record decision',
+          message: 'Something went wrong while updating the OD request. Please try again shortly.',
+          accentColor: '#dc2626',
+        })
+      );
+  }
+}
+
+router.get('/od-requests/:id/email-decision', async (req, res) => {
+  const odId = req.params.id;
+  const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+
+  if (!z.string().uuid().safeParse(odId).success || !token) {
+    return res
+      .status(400)
+      .send(
+        renderEmailDecisionPage({
+          title: 'Invalid Link',
+          heading: 'Invalid approval link',
+          message: 'This OD approval link is missing required parameters or malformed.',
+          accentColor: '#dc2626',
+        })
+      );
+  }
+
+  const payload = verifyOdDecisionToken(token);
+  if (!payload || payload.odId !== odId) {
+    return res
+      .status(401)
+      .send(
+        renderEmailDecisionPage({
+          title: 'Expired or Invalid Link',
+          heading: 'Link expired or invalid',
+          message: 'This approval link is no longer valid. Please review the request inside CS Crest.',
+          accentColor: '#dc2626',
+        })
+      );
+  }
+
+  if (payload.action === 'reject' || payload.action === 'suggest') {
+    try {
+      const [od] = await db.select().from(odRequests).where(eq(odRequests.id, odId)).limit(1);
+      if (!od) {
+        return res.status(404).send(
+          renderEmailDecisionPage({
+            title: 'Not Found',
+            heading: 'OD request not found',
+            message: 'This On-Duty request no longer exists in the system.',
+            accentColor: '#64748b',
+          })
+        );
+      }
+      if (
+        od.principalApprovalStatus !== 'PENDING' ||
+        od.status === 'CONFIRMED' ||
+        od.status === 'CANCELLED'
+      ) {
+        const label =
+          od.principalApprovalStatus === 'REJECTED' || od.status === 'CANCELLED'
+            ? 'rejected'
+            : od.principalApprovalStatus === 'CHANGES_REQUESTED'
+              ? 'returned with suggestions'
+              : 'approved';
+        return res.status(200).send(
+          renderEmailDecisionPage({
+            title: 'Already Decided',
+            heading: `Already ${label}`,
+            message: od.principalDecisionNote
+              ? `No further action was taken. Recorded note: "${od.principalDecisionNote}"`
+              : `No further action was taken because this OD request is already ${label}.`,
+            accentColor: '#64748b',
+            odCode: od.odCode,
+            eventTitle: od.eventTitle,
+          })
+        );
+      }
+
+      return res.status(200).send(
+        renderEmailNoteFormPage({
+          mode: payload.action,
+          odId: od.id,
+          token,
+          odCode: od.odCode,
+          eventTitle: od.eventTitle,
+          startDate: od.startDate,
+          endDate: od.endDate,
+          venue: od.venue,
+          recipient: payload.recipient,
+        })
+      );
+    } catch (error) {
+      console.error('OD note form render failed:', error);
+      return res.status(500).send(
+        renderEmailDecisionPage({
+          title: 'Error',
+          heading: 'Unable to load review form',
+          message: 'Please try again shortly.',
+          accentColor: '#dc2626',
+        })
+      );
+    }
+  }
+
+  return applyOdEmailDecision(req, res, { odId, token });
+});
+
+router.post('/od-requests/:id/email-decision', async (req, res) => {
+  const odId = req.params.id;
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  const note = typeof req.body?.note === 'string' ? req.body.note : '';
+  return applyOdEmailDecision(req, res, { odId, token, note });
+});
+
+router.patch(
+  '/od-requests/:id/reapply',
+  requireAuth,
+  requireRole('TEACHER', 'ADMIN'),
+  async (req: AuthRequest, res) => {
+    const odId = req.params.id;
+    if (!z.string().uuid().safeParse(odId).success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_ID', message: 'Invalid OD request ID.' },
+      });
+    }
+
+    const parsed = createOdSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: parsed.error.issues[0]?.message ?? 'Invalid OD request data.',
+        },
+      });
+    }
+
+    const input = parsed.data;
+    if (input.start_date > input.end_date) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_DATE_RANGE', message: 'End date cannot precede start date.' },
+      });
+    }
+
+    try {
+      const [od] = await db.select().from(odRequests).where(eq(odRequests.id, odId)).limit(1);
+      if (!od) {
+        return res.status(404).json({
+          success: false,
+          error: { code: 'OD_NOT_FOUND', message: 'On-Duty request not found.' },
+        });
+      }
+
+      if (
+        od.principalApprovalStatus !== 'REJECTED' &&
+        od.principalApprovalStatus !== 'CHANGES_REQUESTED'
+      ) {
+        return res.status(409).json({
+          success: false,
+          error: {
+            code: 'REAPPLY_NOT_ALLOWED',
+            message: 'Only rejected or returned OD requests can be edited and re-applied.',
+          },
+        });
+      }
+
+      // Check schedule overlaps excluding this OD itself
+      const existingAssignments = await db
+        .select({
+          odRequestId: odRosterStudents.odRequestId,
+          odCode: odRequests.odCode,
+          eventTitle: odRequests.eventTitle,
+          status: odRequests.status,
+          studentId: odRosterStudents.studentId,
+          studentName: users.fullName,
+          startDate: odRequests.startDate,
+          endDate: odRequests.endDate,
+        })
+        .from(odRosterStudents)
+        .innerJoin(odRequests, eq(odRequests.id, odRosterStudents.odRequestId))
+        .innerJoin(users, eq(users.id, odRosterStudents.studentId))
+        .where(inArray(odRosterStudents.studentId, input.student_ids));
+
+      const conflicts = detectOdOverlaps(
+        existingAssignments.filter((a) => a.odRequestId !== od.id),
+        input.student_ids,
+        input.start_date,
+        input.end_date
+      );
+      if (conflicts.length > 0) {
+        const first = conflicts[0];
+        return res.status(409).json({
+          success: false,
+          error: {
+            code: 'OD_ROSTER_OVERLAP',
+            message: `Schedule conflict: ${first.studentName ?? 'Student'} is already assigned to ${first.conflictingOdCode} (${first.conflictingEventTitle}, ${first.conflictingStartDate} to ${first.conflictingEndDate}).`,
+            details: conflicts,
+          },
+        });
+      }
+
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const nextStatus =
+        input.end_date <= todayIso ? 'AWAITING_CONFIRMATION' : 'PENDING_EVENT';
+
+      const updated = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .update(odRequests)
+          .set({
+            categoryId: input.category_id,
+            eventTitle: input.event_title,
+            eventType: input.event_type,
+            startDate: input.start_date,
+            endDate: input.end_date,
+            venue: input.venue,
+            organizingBody: input.organizing_body,
+            escortingTeachers: input.escorting_teachers || req.authUser!.fullName,
+            status: nextStatus,
+            principalApprovalStatus: 'PENDING',
+            principalDecisionNote: null,
+            principalDecidedByEmail: null,
+            principalDecidedAt: null,
+            principalExpiresAt: null,
+            postEventOutcome: null,
+            confirmedAt: null,
+            slaEscalated: false,
+            promptSentAt: nextStatus === 'AWAITING_CONFIRMATION' ? new Date() : null,
+          })
+          .where(eq(odRequests.id, od.id))
+          .returning();
+
+        await tx.delete(odRosterStudents).where(eq(odRosterStudents.odRequestId, od.id));
+        await tx.insert(odRosterStudents).values(
+          input.student_ids.map((sid) => ({
+            odRequestId: od.id,
+            studentId: sid,
+            attendanceStatus: 'STAGED' as const,
+          }))
+        );
+
+        await tx.insert(auditLogs).values({
+          actorId: req.authUser!.id,
+          action: 'OD_REAPPLIED',
+          entityType: 'OD_REQUEST',
+          entityId: od.id,
+          previousState: {
+            status: od.status,
+            principalApprovalStatus: od.principalApprovalStatus,
+            principalDecisionNote: od.principalDecisionNote,
+          },
+          newState: {
+            status: nextStatus,
+            principalApprovalStatus: 'PENDING',
+            eventTitle: input.event_title,
+            stagedCount: input.student_ids.length,
+          },
+          ipAddress: getClientIp(req),
+        });
+
+        return row;
+      });
+
+      const rosterStudents = await db
+        .select({
+          fullName: users.fullName,
+          institutionalId: users.institutionalId,
+        })
+        .from(users)
+        .where(inArray(users.id, input.student_ids));
+
+      let emailNotification: { sent: boolean; recipient: string; reason?: string } = {
+        sent: false,
+        recipient: process.env.OD_APPROVAL_EMAIL || 'ineedgeminipro1001@gmail.com',
+      };
+      try {
+        const result = await sendOdApprovalEmail({
+          odId: updated.id,
+          odCode: updated.odCode,
+          eventTitle: updated.eventTitle,
+          eventType: updated.eventType,
+          startDate: updated.startDate,
+          endDate: updated.endDate,
+          venue: updated.venue,
+          organizingBody: updated.organizingBody,
+          escortingTeachers: updated.escortingTeachers || req.authUser!.fullName,
+          coordinatorName: req.authUser!.fullName,
+          coordinatorEmail: req.authUser!.email,
+          students: rosterStudents,
+          isReapplication: true,
+        });
+        emailNotification = {
+          sent: result.sent,
+          recipient: result.recipient,
+          reason: result.reason,
+        };
+      } catch (emailErr) {
+        console.error('Failed to re-send OD approval email:', emailErr);
+        emailNotification = {
+          sent: false,
+          recipient: process.env.OD_APPROVAL_EMAIL || 'ineedgeminipro1001@gmail.com',
+          reason: 'SMTP_SEND_FAILED',
+        };
+      }
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          id: updated.id,
+          odCode: updated.odCode,
+          status: updated.status,
+          stagedCount: input.student_ids.length,
+          emailNotification,
+        },
+      });
+    } catch (error) {
+      console.error('OD re-apply failed:', error);
+      return res.status(500).json({
+        success: false,
+        error: { code: 'OD_REAPPLY_ERROR', message: 'Failed to update and re-apply OD request.' },
+      });
+    }
+  }
+);
+
+router.delete(
+  '/od-requests/:id',
+  requireAuth,
+  requireRole('TEACHER', 'ADMIN'),
+  async (req: AuthRequest, res) => {
+    const odId = req.params.id;
+    if (!z.string().uuid().safeParse(odId).success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_ID', message: 'Invalid OD request ID.' },
+      });
+    }
+
+    const actor = req.authUser!;
+    const includeEntries = req.query.include_entries === 'true';
+
+    try {
+      const [od] = await db.select().from(odRequests).where(eq(odRequests.id, odId)).limit(1);
+      if (!od) {
+        return res.status(404).json({
+          success: false,
+          error: { code: 'OD_NOT_FOUND', message: 'On-Duty request not found.' },
+        });
+      }
+
+      if (actor.role !== 'ADMIN' && od.coordinatorId !== actor.id) {
+        return res.status(403).json({
+          success: false,
+          error: {
+            code: 'DELETE_FORBIDDEN',
+            message: 'Only the submitting coordinator or an Admin can delete this OD request.',
+          },
+        });
+      }
+
+      const linkedEntries = await db
+        .select({ id: portfolioEntries.id })
+        .from(portfolioEntries)
+        .where(eq(portfolioEntries.odRequestId, od.id));
+
+      if (linkedEntries.length > 0 && !includeEntries) {
+        return res.status(409).json({
+          success: false,
+          error: {
+            code: 'OD_HAS_PUBLISHED_RECORDS',
+            message: `This OD has ${linkedEntries.length} published portfolio entry(ies). Confirm deletion with include_entries=true to remove them as well.`,
+          },
+        });
+      }
+
+      await db.transaction(async (tx) => {
+        if (linkedEntries.length > 0) {
+          await tx.delete(portfolioEntries).where(eq(portfolioEntries.odRequestId, od.id));
+        }
+
+        await tx.insert(auditLogs).values({
+          actorId: actor.id,
+          action: 'OD_DELETED',
+          entityType: 'OD_REQUEST',
+          entityId: od.id,
+          previousState: {
+            odCode: od.odCode,
+            eventTitle: od.eventTitle,
+            status: od.status,
+            principalApprovalStatus: od.principalApprovalStatus,
+            removedPortfolioEntries: linkedEntries.length,
+          },
+          newState: { deleted: true },
+          reason: 'Manually deleted by user',
+          ipAddress: getClientIp(req),
+        });
+
+        await tx.delete(odRequests).where(eq(odRequests.id, od.id));
+      });
+
+      return res.json({
+        success: true,
+        data: {
+          id: od.id,
+          odCode: od.odCode,
+          removedPortfolioEntries: linkedEntries.length,
+        },
+      });
+    } catch (error) {
+      console.error('OD delete failed:', error);
+      return res.status(500).json({
+        success: false,
+        error: { code: 'OD_DELETE_ERROR', message: 'Failed to delete On-Duty request.' },
       });
     }
   }
@@ -1580,6 +2329,15 @@ router.post(
           error: {
             code: 'OD_ALREADY_FINALIZED',
             message: `This OD request is already ${od.status.toLowerCase()}.`,
+          },
+        });
+      }
+      if (od.principalApprovalStatus !== 'APPROVED') {
+        return res.status(403).json({
+          success: false,
+          error: {
+            code: 'PRINCIPAL_APPROVAL_REQUIRED',
+            message: 'Principal approval is required before participation can be confirmed.',
           },
         });
       }
@@ -2226,7 +2984,7 @@ router.get(
       const counts = await db
         .select({
           studentId: portfolioEntries.studentId,
-          count: sql<number>`count(*)::int`,
+          count: sql<number>`CAST(count(*) AS INTEGER)`,
         })
         .from(portfolioEntries)
         .where(and(...entryConditions))
@@ -2274,6 +3032,9 @@ router.get(
 
 router.get('/notifications', requireAuth, async (req: AuthRequest, res) => {
   try {
+    // Non-blocking throttled check for new Principal email replies
+    void syncPrincipalEmailReplies().catch(() => {});
+
     const rows = await db
       .select()
       .from(notifications)
@@ -2293,6 +3054,19 @@ router.get('/notifications', requireAuth, async (req: AuthRequest, res) => {
     return res.status(500).json({
       success: false,
       error: { code: 'NOTIF_ERROR', message: 'Failed to load notifications.' },
+    });
+  }
+});
+
+router.post('/notifications/sync-replies', requireAuth, async (_req: AuthRequest, res) => {
+  try {
+    const result = await syncPrincipalEmailReplies({ force: true });
+    return res.json({ success: true, data: result });
+  } catch (error) {
+    console.error('Manual email reply sync failed:', error);
+    return res.status(500).json({
+      success: false,
+      error: { code: 'IMAP_SYNC_ERROR', message: 'Failed to check Principal email replies.' },
     });
   }
 });
@@ -2674,6 +3448,7 @@ const bulkUserSchema = z.object({
         email: z.string().trim().email(),
         full_name: z.string().trim().min(2),
         role: z.enum(['STUDENT', 'TEACHER', 'ADMIN']),
+        can_review_queue: z.boolean().optional(),
         grade: z.string().trim().optional(),
         section: z.string().trim().optional(),
         house: z.string().trim().optional(),
@@ -2704,6 +3479,12 @@ router.post(
       await db.transaction(async (tx) => {
         for (const rec of parsed.data.records) {
           const email = rec.email.toLowerCase();
+          const canReview =
+            rec.role === 'ADMIN'
+              ? true
+              : rec.role === 'TEACHER'
+                ? Boolean(rec.can_review_queue)
+                : false;
           const [upserted] = await tx
             .insert(users)
             .values({
@@ -2711,6 +3492,7 @@ router.post(
               email,
               fullName: rec.full_name,
               role: rec.role,
+              canReviewQueue: canReview,
               isActive: true,
             })
             .onConflictDoUpdate({
@@ -2718,6 +3500,7 @@ router.post(
               set: {
                 fullName: rec.full_name,
                 role: rec.role,
+                ...(rec.can_review_queue !== undefined ? { canReviewQueue: canReview } : {}),
                 isActive: true,
               },
             })
@@ -2731,16 +3514,17 @@ router.post(
                 rollNumber: rec.institutional_id,
                 grade: rec.grade || 'Grade 11',
                 section: rec.section || 'A',
-                house: rec.house || 'Orion House',
+                house: rec.house ?? null,
                 academicFocus: rec.academic_focus || 'General Studies',
                 enrollmentYear: 2026,
               })
               .onConflictDoUpdate({
                 target: studentProfiles.userId,
                 set: {
+                  rollNumber: rec.institutional_id,
                   grade: rec.grade || 'Grade 11',
                   section: rec.section || 'A',
-                  house: rec.house || 'Orion House',
+                  house: rec.house ?? null,
                   academicFocus: rec.academic_focus || 'General Studies',
                 },
               });

@@ -1,11 +1,17 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import swaggerUi from 'swagger-ui-express';
+import YAML from 'yaml';
 import apiRouter from '../api/v1/router.ts';
+import { getOdApprovalRecipient } from './services/emailService.ts';
+import { syncPrincipalEmailReplies } from './services/emailReplyService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 async function startServer() {
   const app = express();
@@ -19,6 +25,20 @@ async function startServer() {
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'cs-crest' });
   });
+
+  // Interactive Swagger / OpenAPI docs (re-reads openapi.yaml on each load)
+  const openapiPath = path.resolve(__dirname, '../api/openapi.yaml');
+  app.get('/api/openapi.json', (_req, res) => {
+    const doc = YAML.parse(fs.readFileSync(openapiPath, 'utf8'));
+    res.json(doc);
+  });
+  app.use(
+    '/api/docs',
+    swaggerUi.serve,
+    swaggerUi.setup(undefined, {
+      swaggerOptions: { url: '/api/openapi.json' },
+    })
+  );
 
   // Mount REST API v1
   app.use('/api/v1', apiRouter);
@@ -48,7 +68,20 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`CS Crest server running on http://0.0.0.0:${PORT}`);
+    console.log(`CS Crest server running on http://localhost:${PORT}`);
+    const smtpReady = Boolean(process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim());
+    if (smtpReady) {
+      console.log(
+        `[OD Email] Ready — sending from ${process.env.SMTP_USER} to ${getOdApprovalRecipient()}`
+      );
+      setInterval(() => {
+        void syncPrincipalEmailReplies();
+      }, 45_000).unref();
+    } else {
+      console.warn(
+        `[OD Email] SMTP not configured — check SMTP_USER and SMTP_PASS in .env`
+      );
+    }
   });
 }
 

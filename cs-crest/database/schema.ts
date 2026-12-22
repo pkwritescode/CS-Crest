@@ -1,193 +1,171 @@
+import crypto from 'crypto';
 import { relations, sql } from 'drizzle-orm';
 import {
-  boolean,
   check,
-  date,
+  customType,
   index,
   integer,
-  jsonb,
-  pgEnum,
-  pgTable,
+  sqliteTable,
   text,
-  timestamp,
   unique,
-  uuid,
-  varchar,
-} from 'drizzle-orm/pg-core';
+} from 'drizzle-orm/sqlite-core';
 
-// Enums aligned with TRD Section 9
-export const userRoleEnum = pgEnum('user_role', [
-  'STUDENT',
-  'TEACHER',
-  'ADMIN',
-  'REVIEWER',
-]);
+// ISO-8601 / SQLite datetime text column mapped to JS Date for seamless compatibility
+const isoTimestamp = customType<{ data: Date; driverData: string }>({
+  dataType() {
+    return 'text';
+  },
+  toDriver(value: Date | string): string {
+    return value instanceof Date ? value.toISOString() : value;
+  },
+  fromDriver(value: string): Date {
+    // SQLite datetime('now') produces 'YYYY-MM-DD HH:MM:SS' (UTC); normalize to ISO
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) {
+      return new Date(value.replace(' ', 'T') + 'Z');
+    }
+    return new Date(value);
+  },
+});
 
-export const odEventTypeEnum = pgEnum('od_event_type', [
-  'EXTERNAL_EXAM',
-  'MUN',
-  'OLYMPIAD',
-  'COMPETITION',
-  'SPORTS',
-  'OTHER',
-]);
+const uuidPrimaryKey = () =>
+  text('id')
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID());
 
-export const odStatusEnum = pgEnum('od_status', [
-  'PENDING_EVENT',
-  'AWAITING_CONFIRMATION',
-  'CONFIRMED',
-  'CANCELLED',
-]);
-
-export const odAttendanceEnum = pgEnum('od_attendance_status', [
-  'STAGED',
-  'CONFIRMED',
-  'ABSENT',
-]);
-
-export const achievementLevelEnum = pgEnum('achievement_level', [
-  'INTERNATIONAL',
-  'NATIONAL',
-  'STATE',
-  'REGIONAL',
-  'DISTRICT',
-  'INTER_SCHOOL',
-]);
-
-export const externalStatusEnum = pgEnum('external_achievement_status', [
-  'PENDING_VERIFICATION',
-  'CLARIFICATION_REQUESTED',
-  'VERIFIED',
-  'REJECTED',
-]);
-
-export const portfolioSourceEnum = pgEnum('portfolio_source_type', [
-  'SCHOOL_OD',
-  'EXTERNAL_VERIFIED',
-]);
-
-export const notificationTypeEnum = pgEnum('notification_type', [
-  'OD_CONFIRMATION_PROMPT',
-  'OD_SLA_REMINDER',
-  'VERIFICATION_ASSIGNED',
-  'PORTFOLIO_UPDATED',
-  'CLARIFICATION_REQUESTED',
-  'ACHIEVEMENT_REJECTED',
-]);
+const nowDefault = () => sql`(datetime('now'))`;
 
 // 9.1 users
-export const users = pgTable('users', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  uid: text('uid').unique(), // Firebase Auth UID linked on Google sign-in
-  institutionalId: varchar('institutional_id', { length: 50 }).notNull().unique(),
-  email: varchar('email', { length: 255 }).notNull().unique(),
-  fullName: varchar('full_name', { length: 150 }).notNull(),
-  role: userRoleEnum('role').notNull(),
+export const users = sqliteTable('users', {
+  id: uuidPrimaryKey(),
+  uid: text('uid').unique(),
+  institutionalId: text('institutional_id').notNull().unique(),
+  email: text('email').notNull().unique(),
+  fullName: text('full_name').notNull(),
+  role: text('role', {
+    enum: ['STUDENT', 'TEACHER', 'ADMIN', 'REVIEWER'],
+  }).notNull(),
   avatarUrl: text('avatar_url'),
-  portfolioTheme: varchar('portfolio_theme', { length: 50 }).notNull().default('executive-obsidian'),
-  canReviewQueue: boolean('can_review_queue').notNull().default(false),
-  isActive: boolean('is_active').notNull().default(true),
-  mfaEnabled: boolean('mfa_enabled').notNull().default(false),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  portfolioTheme: text('portfolio_theme').notNull().default('executive-obsidian'),
+  canReviewQueue: integer('can_review_queue', { mode: 'boolean' }).notNull().default(false),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  mfaEnabled: integer('mfa_enabled', { mode: 'boolean' }).notNull().default(false),
+  createdAt: isoTimestamp('created_at').notNull().default(nowDefault()),
 });
 
 // 9.2 student_profiles
-export const studentProfiles = pgTable('student_profiles', {
-  userId: uuid('user_id')
+export const studentProfiles = sqliteTable('student_profiles', {
+  userId: text('user_id')
     .primaryKey()
     .references(() => users.id, { onDelete: 'cascade' }),
-  rollNumber: varchar('roll_number', { length: 50 }).notNull().unique(),
-  grade: varchar('grade', { length: 20 }).notNull(),
-  section: varchar('section', { length: 10 }).notNull(),
-  house: varchar('house', { length: 50 }),
-  academicFocus: varchar('academic_focus', { length: 255 }),
+  rollNumber: text('roll_number').notNull().unique(),
+  grade: text('grade').notNull(),
+  section: text('section').notNull(),
+  house: text('house'),
+  academicFocus: text('academic_focus'),
   portraitUrl: text('portrait_url'),
   portfolioBio: text('portfolio_bio'),
   shareToken: text('share_token').unique(),
-  shareEnabled: boolean('share_enabled').notNull().default(false),
+  shareEnabled: integer('share_enabled', { mode: 'boolean' }).notNull().default(false),
   enrollmentYear: integer('enrollment_year').notNull(),
 });
 
 // 9.3 academic_years
-export const academicYears = pgTable('academic_years', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  label: varchar('label', { length: 20 }).notNull().unique(),
-  startDate: date('start_date').notNull(),
-  endDate: date('end_date').notNull(),
-  isCurrent: boolean('is_current').notNull().default(false),
+export const academicYears = sqliteTable('academic_years', {
+  id: uuidPrimaryKey(),
+  label: text('label').notNull().unique(),
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date').notNull(),
+  isCurrent: integer('is_current', { mode: 'boolean' }).notNull().default(false),
 });
 
 // 9.4 achievement_categories
-export const achievementCategories = pgTable('achievement_categories', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  name: varchar('name', { length: 100 }).notNull().unique(),
-  slug: varchar('slug', { length: 100 }).notNull().unique(),
-  iconKey: varchar('icon_key', { length: 50 }).notNull(),
-  accentColor: varchar('accent_color', { length: 20 }).notNull(),
-  isActive: boolean('is_active').notNull().default(true),
+export const achievementCategories = sqliteTable('achievement_categories', {
+  id: uuidPrimaryKey(),
+  name: text('name').notNull().unique(),
+  slug: text('slug').notNull().unique(),
+  iconKey: text('icon_key').notNull(),
+  accentColor: text('accent_color').notNull(),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
 });
 
 // 9.5 category_routing_matrix
-export const categoryRoutingMatrix = pgTable('category_routing_matrix', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  categoryId: uuid('category_id')
+export const categoryRoutingMatrix = sqliteTable('category_routing_matrix', {
+  id: uuidPrimaryKey(),
+  categoryId: text('category_id')
     .notNull()
     .references(() => achievementCategories.id, { onDelete: 'cascade' }),
-  verifierId: uuid('verifier_id')
+  verifierId: text('verifier_id')
     .notNull()
     .references(() => users.id),
-  isPrimary: boolean('is_primary').notNull().default(true),
-  departmentLabel: varchar('department_label', { length: 120 }).notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  isPrimary: integer('is_primary', { mode: 'boolean' }).notNull().default(true),
+  departmentLabel: text('department_label').notNull(),
+  createdAt: isoTimestamp('created_at').notNull().default(nowDefault()),
 });
 
 // 9.6 od_requests
-export const odRequests = pgTable(
+export const odRequests = sqliteTable(
   'od_requests',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    odCode: varchar('od_code', { length: 20 }).notNull().unique(),
-    coordinatorId: uuid('coordinator_id')
+    id: uuidPrimaryKey(),
+    odCode: text('od_code').notNull().unique(),
+    coordinatorId: text('coordinator_id')
       .notNull()
       .references(() => users.id),
-    academicYearId: uuid('academic_year_id')
+    academicYearId: text('academic_year_id')
       .notNull()
       .references(() => academicYears.id),
-    categoryId: uuid('category_id')
+    categoryId: text('category_id')
       .notNull()
       .references(() => achievementCategories.id),
-    eventTitle: varchar('event_title', { length: 255 }).notNull(),
-    eventType: odEventTypeEnum('event_type').notNull(),
-    startDate: date('start_date').notNull(),
-    endDate: date('end_date').notNull(),
-    venue: varchar('venue', { length: 255 }).notNull(),
-    organizingBody: varchar('organizing_body', { length: 255 }).notNull(),
+    eventTitle: text('event_title').notNull(),
+    eventType: text('event_type', {
+      enum: ['EXTERNAL_EXAM', 'MUN', 'OLYMPIAD', 'COMPETITION', 'SPORTS', 'OTHER'],
+    }).notNull(),
+    startDate: text('start_date').notNull(),
+    endDate: text('end_date').notNull(),
+    venue: text('venue').notNull(),
+    organizingBody: text('organizing_body').notNull(),
     escortingTeachers: text('escorting_teachers'),
-    status: odStatusEnum('status').notNull().default('PENDING_EVENT'),
+    status: text('status', {
+      enum: ['PENDING_EVENT', 'AWAITING_CONFIRMATION', 'CONFIRMED', 'CANCELLED'],
+    })
+      .notNull()
+      .default('PENDING_EVENT'),
+    principalApprovalStatus: text('principal_approval_status', {
+      enum: ['PENDING', 'APPROVED', 'CHANGES_REQUESTED', 'REJECTED'],
+    })
+      .notNull()
+      .default('PENDING'),
+    principalDecisionNote: text('principal_decision_note'),
+    principalDecidedByEmail: text('principal_decided_by_email'),
+    principalDecidedAt: isoTimestamp('principal_decided_at'),
+    principalExpiresAt: isoTimestamp('principal_expires_at'),
     postEventOutcome: text('post_event_outcome'),
-    promptSentAt: timestamp('prompt_sent_at', { withTimezone: true }),
-    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
-    slaEscalated: boolean('sla_escalated').notNull().default(false),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    promptSentAt: isoTimestamp('prompt_sent_at'),
+    confirmedAt: isoTimestamp('confirmed_at'),
+    slaEscalated: integer('sla_escalated', { mode: 'boolean' }).notNull().default(false),
+    createdAt: isoTimestamp('created_at').notNull().default(nowDefault()),
   },
-  (table) => [
-    index('idx_od_requests_status_end_date').on(table.status, table.endDate),
-  ]
+  (table) => [index('idx_od_requests_status_end_date').on(table.status, table.endDate)]
 );
 
 // 9.7 od_roster_students
-export const odRosterStudents = pgTable(
+export const odRosterStudents = sqliteTable(
   'od_roster_students',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    odRequestId: uuid('od_request_id')
+    id: uuidPrimaryKey(),
+    odRequestId: text('od_request_id')
       .notNull()
       .references(() => odRequests.id, { onDelete: 'cascade' }),
-    studentId: uuid('student_id')
+    studentId: text('student_id')
       .notNull()
       .references(() => users.id),
-    attendanceStatus: odAttendanceEnum('attendance_status').notNull().default('STAGED'),
-    individualOutcome: varchar('individual_outcome', { length: 255 }),
+    attendanceStatus: text('attendance_status', {
+      enum: ['STAGED', 'CONFIRMED', 'ABSENT'],
+    })
+      .notNull()
+      .default('STAGED'),
+    individualOutcome: text('individual_outcome'),
   },
   (table) => [
     unique('uq_od_roster_request_student').on(table.odRequestId, table.studentId),
@@ -195,36 +173,45 @@ export const odRosterStudents = pgTable(
 );
 
 // 9.8 external_achievements
-export const externalAchievements = pgTable(
+export const externalAchievements = sqliteTable(
   'external_achievements',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    studentId: uuid('student_id')
+    id: uuidPrimaryKey(),
+    studentId: text('student_id')
       .notNull()
       .references(() => users.id),
-    academicYearId: uuid('academic_year_id')
+    academicYearId: text('academic_year_id')
       .notNull()
       .references(() => academicYears.id),
-    categoryId: uuid('category_id')
+    categoryId: text('category_id')
       .notNull()
       .references(() => achievementCategories.id),
-    assignedVerifierId: uuid('assigned_verifier_id')
+    assignedVerifierId: text('assigned_verifier_id')
       .notNull()
       .references(() => users.id),
-    title: varchar('title', { length: 255 }).notNull(),
-    organizingBody: varchar('organizing_body', { length: 255 }).notNull(),
-    achievementDate: date('achievement_date').notNull(),
-    achievementLevel: achievementLevelEnum('achievement_level').notNull(),
-    awardPosition: varchar('award_position', { length: 150 }).notNull(),
+    title: text('title').notNull(),
+    organizingBody: text('organizing_body').notNull(),
+    achievementDate: text('achievement_date').notNull(),
+    achievementLevel: text('achievement_level', {
+      enum: ['INTERNATIONAL', 'NATIONAL', 'STATE', 'REGIONAL', 'DISTRICT', 'INTER_SCHOOL'],
+    }).notNull(),
+    awardPosition: text('award_position').notNull(),
     description: text('description'),
     evidenceFileKey: text('evidence_file_key'),
-    evidenceMimeType: varchar('evidence_mime_type', { length: 100 }),
+    evidenceMimeType: text('evidence_mime_type'),
     evidenceExternalUrl: text('evidence_external_url'),
-    galleryUrls: jsonb('gallery_urls').$type<string[]>().notNull().default([]),
-    status: externalStatusEnum('status').notNull().default('PENDING_VERIFICATION'),
+    galleryUrls: text('gallery_urls', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    status: text('status', {
+      enum: ['PENDING_VERIFICATION', 'CLARIFICATION_REQUESTED', 'VERIFIED', 'REJECTED'],
+    })
+      .notNull()
+      .default('PENDING_VERIFICATION'),
     verifierRemarks: text('verifier_remarks'),
-    submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().defaultNow(),
-    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    submittedAt: isoTimestamp('submitted_at').notNull().default(nowDefault()),
+    reviewedAt: isoTimestamp('reviewed_at'),
   },
   (table) => [
     index('idx_ext_ach_verifier_status_submitted').on(
@@ -236,39 +223,46 @@ export const externalAchievements = pgTable(
 );
 
 // 9.9 portfolio_entries
-export const portfolioEntries = pgTable(
+export const portfolioEntries = sqliteTable(
   'portfolio_entries',
   {
-    id: uuid('id').defaultRandom().primaryKey(),
-    studentId: uuid('student_id')
+    id: uuidPrimaryKey(),
+    studentId: text('student_id')
       .notNull()
       .references(() => users.id),
-    academicYearId: uuid('academic_year_id')
+    academicYearId: text('academic_year_id')
       .notNull()
       .references(() => academicYears.id),
-    categoryId: uuid('category_id')
+    categoryId: text('category_id')
       .notNull()
       .references(() => achievementCategories.id),
-    sourceType: portfolioSourceEnum('source_type').notNull(),
-    odRequestId: uuid('od_request_id').references(() => odRequests.id),
-    externalAchievementId: uuid('external_achievement_id').references(
+    sourceType: text('source_type', {
+      enum: ['SCHOOL_OD', 'EXTERNAL_VERIFIED'],
+    }).notNull(),
+    odRequestId: text('od_request_id').references(() => odRequests.id),
+    externalAchievementId: text('external_achievement_id').references(
       () => externalAchievements.id
     ),
-    title: varchar('title', { length: 255 }).notNull(),
-    achievementLevel: achievementLevelEnum('achievement_level').notNull(),
+    title: text('title').notNull(),
+    achievementLevel: text('achievement_level', {
+      enum: ['INTERNATIONAL', 'NATIONAL', 'STATE', 'REGIONAL', 'DISTRICT', 'INTER_SCHOOL'],
+    }).notNull(),
     outcomeSummary: text('outcome_summary'),
-    eventDate: date('event_date').notNull(),
-    verifierId: uuid('verifier_id')
+    eventDate: text('event_date').notNull(),
+    verifierId: text('verifier_id')
       .notNull()
       .references(() => users.id),
-    provenanceLabel: varchar('provenance_label', { length: 255 }).notNull(),
-    galleryUrls: jsonb('gallery_urls').$type<string[]>().notNull().default([]),
-    verificationTimestamp: timestamp('verification_timestamp', { withTimezone: true })
+    provenanceLabel: text('provenance_label').notNull(),
+    galleryUrls: text('gallery_urls', { mode: 'json' })
+      .$type<string[]>()
       .notNull()
-      .defaultNow(),
-    isRevoked: boolean('is_revoked').notNull().default(false),
+      .default([]),
+    verificationTimestamp: isoTimestamp('verification_timestamp')
+      .notNull()
+      .default(nowDefault()),
+    isRevoked: integer('is_revoked', { mode: 'boolean' }).notNull().default(false),
     revokedReason: text('revoked_reason'),
-    revokedBy: uuid('revoked_by').references(() => users.id),
+    revokedBy: text('revoked_by').references(() => users.id),
   },
   (table) => [
     index('idx_portfolio_student_year_cat').on(
@@ -281,34 +275,43 @@ export const portfolioEntries = pgTable(
 );
 
 // 9.10 notifications
-export const notifications = pgTable('notifications', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  recipientId: uuid('recipient_id')
+export const notifications = sqliteTable('notifications', {
+  id: uuidPrimaryKey(),
+  recipientId: text('recipient_id')
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }),
-  type: notificationTypeEnum('type').notNull(),
-  title: varchar('title', { length: 255 }).notNull(),
+  type: text('type', {
+    enum: [
+      'OD_CONFIRMATION_PROMPT',
+      'OD_SLA_REMINDER',
+      'VERIFICATION_ASSIGNED',
+      'PORTFOLIO_UPDATED',
+      'CLARIFICATION_REQUESTED',
+      'ACHIEVEMENT_REJECTED',
+    ],
+  }).notNull(),
+  title: text('title').notNull(),
   message: text('message').notNull(),
-  referenceType: varchar('reference_type', { length: 50 }),
-  referenceId: uuid('reference_id'),
-  isRead: boolean('is_read').notNull().default(false),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  referenceType: text('reference_type'),
+  referenceId: text('reference_id'),
+  isRead: integer('is_read', { mode: 'boolean' }).notNull().default(false),
+  createdAt: isoTimestamp('created_at').notNull().default(nowDefault()),
 });
 
 // 9.11 audit_logs (Immutable Append-Only)
-export const auditLogs = pgTable('audit_logs', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  actorId: uuid('actor_id')
+export const auditLogs = sqliteTable('audit_logs', {
+  id: uuidPrimaryKey(),
+  actorId: text('actor_id')
     .notNull()
     .references(() => users.id),
-  action: varchar('action', { length: 100 }).notNull(),
-  entityType: varchar('entity_type', { length: 50 }).notNull(),
-  entityId: uuid('entity_id').notNull(),
-  previousState: jsonb('previous_state'),
-  newState: jsonb('new_state').notNull(),
+  action: text('action').notNull(),
+  entityType: text('entity_type').notNull(),
+  entityId: text('entity_id').notNull(),
+  previousState: text('previous_state', { mode: 'json' }).$type<unknown>(),
+  newState: text('new_state', { mode: 'json' }).$type<unknown>().notNull(),
   reason: text('reason'),
-  ipAddress: varchar('ip_address', { length: 64 }),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  ipAddress: text('ip_address'),
+  createdAt: isoTimestamp('created_at').notNull().default(nowDefault()),
 });
 
 // Relations

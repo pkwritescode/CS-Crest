@@ -22,7 +22,6 @@ export function DirectoryPage() {
   const [search, setSearch] = useState('');
   const [grade, setGrade] = useState('');
   const [section, setSection] = useState('');
-  const [house, setHouse] = useState('');
   const [yearId, setYearId] = useState('');
 
   const loadDirectory = useCallback(async () => {
@@ -33,7 +32,6 @@ export function DirectoryPage() {
       if (search.trim()) qs.set('search', search.trim());
       if (grade) qs.set('grade', grade);
       if (section) qs.set('section', section);
-      if (house) qs.set('house', house);
       if (yearId) qs.set('academic_year_id', yearId);
 
       const data = await apiRequest<{ items: DirectoryStudentItem[] }>(
@@ -45,7 +43,7 @@ export function DirectoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, grade, section, house, yearId]);
+  }, [search, grade, section, yearId]);
 
   useEffect(() => {
     loadDirectory();
@@ -55,12 +53,11 @@ export function DirectoryPage() {
     setSearch('');
     setGrade('');
     setSection('');
-    setHouse('');
     setYearId('');
   };
 
-  const hasFilters = Boolean(search || grade || section || house || yearId);
-  const filterKey = `${search}-${grade}-${section}-${house}-${yearId}`;
+  const hasFilters = Boolean(search || grade || section || yearId);
+  const filterKey = `${search}-${grade}-${section}-${yearId}`;
 
   return (
     <div className="space-y-6">
@@ -74,7 +71,7 @@ export function DirectoryPage() {
       <RevealBlock delay={0.04} direction="up" distance={10}>
         <section className="crest-box p-4 space-y-3.5">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
-            <div className="sm:col-span-2 lg:col-span-4 relative">
+            <div className="sm:col-span-2 lg:col-span-5 relative">
               <label htmlFor="dir-search" className="sr-only">
                 Search students
               </label>
@@ -87,7 +84,7 @@ export function DirectoryPage() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name, roll number, focus..."
+                placeholder="Search name, 5-digit roll no, subjects..."
                 className="w-full h-9 pl-9 pr-3 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
               />
             </div>
@@ -118,25 +115,15 @@ export function DirectoryPage() {
                 <option value="A">Section A</option>
                 <option value="B">Section B</option>
                 <option value="C">Section C</option>
+                <option value="D">Section D</option>
+                <option value="E">Section E</option>
+                <option value="F">Section F</option>
+                <option value="G">Section G</option>
+                <option value="H">Section H</option>
               </select>
             </div>
 
-            <div className="lg:col-span-2">
-              <select
-                aria-label="Filter by house"
-                value={house}
-                onChange={(e) => setHouse(e.target.value)}
-                className="w-full h-9 px-2.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
-              >
-                <option value="">All Houses</option>
-                <option value="Orion House">Orion House</option>
-                <option value="Polaris House">Polaris House</option>
-                <option value="Cygnus House">Cygnus House</option>
-                <option value="Vega House">Vega House</option>
-              </select>
-            </div>
-
-            <div className="lg:col-span-2">
+            <div className="lg:col-span-3">
               <select
                 aria-label="Filter verified count by academic year"
                 value={yearId}
@@ -218,8 +205,7 @@ export function DirectoryPage() {
                     <th className="py-3 px-5 sm:px-6">Roll No</th>
                     <th className="py-3 px-4">Student</th>
                     <th className="py-3 px-4">Grade & Section</th>
-                    <th className="py-3 px-4">House</th>
-                    <th className="py-3 px-4">Academic Focus</th>
+                    <th className="py-3 px-4">Group / Subjects</th>
                     <th className="py-3 px-4 text-right">Verified</th>
                     <th className="py-3 px-5 sm:px-6 text-right">Portfolio</th>
                   </tr>
@@ -262,10 +248,7 @@ export function DirectoryPage() {
                         <td className="py-3 px-4 text-xs text-slate-700 whitespace-nowrap">
                           {s.grade} · Section {s.section}
                         </td>
-                        <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">
-                          {s.house || '—'}
-                        </td>
-                        <td className="py-3 px-4 text-xs text-slate-600 max-w-[220px] truncate">
+                        <td className="py-3 px-4 text-xs text-slate-600 max-w-[260px] truncate">
                           {s.academicFocus || '—'}
                         </td>
                         <td className="py-3 px-4 text-right font-mono text-sm font-semibold text-[#18191F] tabular-nums">

@@ -431,12 +431,6 @@ export function PortfolioPage() {
       </span>
       <span className="opacity-35" aria-hidden="true">·</span>
       <span>{header.grade} {header.section}</span>
-      {header.house && (
-        <>
-          <span className="opacity-35" aria-hidden="true">·</span>
-          <span className={c.bodyFont}>{header.house}</span>
-        </>
-      )}
     </div>
   );
 
@@ -1080,7 +1074,7 @@ export function PortfolioPage() {
       transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
       className={`space-y-7 ${c.wrapper} ${c.bodyFont}`}
     >
-      {/* Minimal Faculty/Reviewer Return & Style Switcher */}
+      {/* Minimal Faculty/Reviewer Return Link (Theme is controlled solely by the student) */}
       {user?.role !== 'STUDENT' && (
         <RevealBlock direction="right" distance={10}>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1098,30 +1092,6 @@ export function PortfolioPage() {
               />
               Directory
             </Link>
-
-            <div className="flex items-center gap-2 text-xs">
-              <Palette className={`w-3.5 h-3.5 ${c.accentText}`} aria-hidden="true" />
-              <select
-                aria-label="Preview portfolio display theme"
-                value={activeThemeId}
-                onChange={(e) => {
-                  const val = e.target.value as PortfolioThemeId;
-                  setPreviewThemeOverride(val === header.portfolioTheme ? null : val);
-                }}
-                className={`h-8 px-2.5 rounded-xl text-xs border cursor-pointer ${
-                  theme.isDark
-                    ? 'bg-[#171A26] border-white/15 text-white'
-                    : 'bg-white border-[#D6DCE8] text-[#18191F]'
-                }`}
-              >
-                {PORTFOLIO_THEMES.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.layoutLabel})
-                    {t.id === header.portfolioTheme ? ' ★' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
           </div>
         </RevealBlock>
       )}

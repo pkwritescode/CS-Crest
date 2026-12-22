@@ -1,17 +1,36 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, lte } from 'drizzle-orm';
 import { db } from '../../database/index.ts';
 import { notifications, odRequests } from '../../database/schema.ts';
 import { evaluateOdSchedulerTransitions } from '../../frontend/src/domain/rules.ts';
 
 /**
- * Idempotent post-event OD confirmation & 48h SLA escalation processor.
+ * Idempotent post-event OD confirmation, 48h SLA escalation & 30-day expiry cleanup.
  * Runs safely on-demand (serverless-resilient) without polling loops or startup DB probes.
  */
 export async function syncOdLifecycleTransitions(now: Date = new Date()): Promise<{
   promptedCount: number;
   escalatedCount: number;
+  purgedCount: number;
 }> {
   try {
+    // Purge rejected or changes-requested ODs past their 30-day retention window
+    const expiredOds = await db
+      .select({ id: odRequests.id })
+      .from(odRequests)
+      .where(
+        and(
+          inArray(odRequests.principalApprovalStatus, ['REJECTED', 'CHANGES_REQUESTED']),
+          lte(odRequests.principalExpiresAt, now)
+        )
+      );
+
+    let purgedCount = 0;
+    if (expiredOds.length > 0) {
+      const expiredIds = expiredOds.map((o) => o.id);
+      await db.delete(odRequests).where(inArray(odRequests.id, expiredIds));
+      purgedCount = expiredIds.length;
+    }
+
     const activeOds = await db
       .select({
         id: odRequests.id,
@@ -79,9 +98,10 @@ export async function syncOdLifecycleTransitions(now: Date = new Date()): Promis
     return {
       promptedCount: toAwaitConfirmationIds.length,
       escalatedCount: toEscalateSlaIds.length,
+      purgedCount,
     };
   } catch (error) {
     console.error('OD lifecycle transition sync failed:', error);
-    return { promptedCount: 0, escalatedCount: 0 };
+    return { promptedCount: 0, escalatedCount: 0, purgedCount: 0 };
   }
 }

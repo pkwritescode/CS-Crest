@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { adminAuth } from '../lib/firebase-admin.ts';
 import { db } from '../../database/index.ts';
 import { studentProfiles, users } from '../../database/schema.ts';
@@ -13,8 +13,12 @@ function getSessionSecret(): string {
 }
 
 const OWNER_ADMIN_EMAILS = new Set<string>([
-  'pranavkeerti@gmail.com',
-  'elena.vance@cscrest.institutional.edu',
+  'ineedgeminipro1001@gmail.com',
+  'stwarkiferner@gmail.com',
+]);
+
+const OWNER_TEACHER_EMAILS = new Set<string>([
+  'pranavkeertijg@gmail.com',
 ]);
 
 export interface AuthRequest extends Request {
@@ -115,6 +119,24 @@ async function hydrateAuthUserById(userId: string): Promise<AuthUser | null> {
   }
 }
 
+function extractSchoolSid(email: string): string | null {
+  const match = email.trim().toLowerCase().match(/^erd_(s\d{7})@csacademy\.in$/);
+  return match ? match[1].toUpperCase() : null;
+}
+
+function normalizePersonName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/\b(csa|cs academy|erd|kovai|tiruppur|trp|cbse)\b/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function resolveForcedRole(email: string): UserRole | null {
+  if (OWNER_ADMIN_EMAILS.has(email)) return 'ADMIN';
+  if (OWNER_TEACHER_EMAILS.has(email)) return 'TEACHER';
+  return null;
+}
+
 export async function syncFirebaseUserToDatabase(params: {
   uid: string;
   email: string;
@@ -122,10 +144,22 @@ export async function syncFirebaseUserToDatabase(params: {
   picture?: string;
 }): Promise<AuthUser> {
   const normalizedEmail = params.email.trim().toLowerCase();
+  const schoolSid = extractSchoolSid(normalizedEmail);
+  const forcedRole = resolveForcedRole(normalizedEmail);
   try {
     // 1. Check by Firebase UID
     const byUid = await db.select().from(users).where(eq(users.uid, params.uid)).limit(1);
     if (byUid[0]) {
+      if (forcedRole && byUid[0].role !== forcedRole) {
+        await db
+          .update(users)
+          .set({
+            role: forcedRole,
+            canReviewQueue: true,
+            avatarUrl: params.picture ?? byUid[0].avatarUrl,
+          })
+          .where(eq(users.id, byUid[0].id));
+      }
       const hydrated = await hydrateAuthUserById(byUid[0].id);
       if (hydrated) return hydrated;
     }
@@ -142,6 +176,8 @@ export async function syncFirebaseUserToDatabase(params: {
         .update(users)
         .set({
           uid: params.uid,
+          role: forcedRole ?? byEmail[0].role,
+          canReviewQueue: forcedRole ? true : byEmail[0].canReviewQueue,
           avatarUrl: params.picture ?? byEmail[0].avatarUrl,
         })
         .where(eq(users.id, byEmail[0].id));
@@ -149,11 +185,63 @@ export async function syncFirebaseUserToDatabase(params: {
       if (hydrated) return hydrated;
     }
 
-    // 3. Upsert new user safely under concurrency
-    const defaultRole: UserRole = OWNER_ADMIN_EMAILS.has(normalizedEmail) ? 'ADMIN' : 'STUDENT';
+    // 3. Match by S+7-digit school ID if present in erd_s<7digits>@csacademy.in
+    if (schoolSid) {
+      const bySid = await db
+        .select()
+        .from(users)
+        .where(eq(users.institutionalId, schoolSid))
+        .limit(1);
+      if (bySid[0]) {
+        await db
+          .update(users)
+          .set({
+            uid: params.uid,
+            email: normalizedEmail,
+            avatarUrl: params.picture ?? bySid[0].avatarUrl,
+          })
+          .where(eq(users.id, bySid[0].id));
+        const hydrated = await hydrateAuthUserById(bySid[0].id);
+        if (hydrated) return hydrated;
+      }
+    }
+
+    // 4. Link an unlinked pre-onboarded student by normalized name (prevents duplicate accounts)
+    if (!forcedRole && params.name?.trim()) {
+      const targetNorm = normalizePersonName(params.name);
+      if (targetNorm.length >= 4) {
+        const unlinkedStudents = await db
+          .select()
+          .from(users)
+          .where(and(eq(users.role, 'STUDENT'), isNull(users.uid)));
+        const matches = unlinkedStudents.filter(
+          (u) => normalizePersonName(u.fullName) === targetNorm
+        );
+        if (matches.length === 1) {
+          const matched = matches[0];
+          await db
+            .update(users)
+            .set({
+              uid: params.uid,
+              email: normalizedEmail,
+              avatarUrl: params.picture ?? matched.avatarUrl,
+            })
+            .where(eq(users.id, matched.id));
+          const hydrated = await hydrateAuthUserById(matched.id);
+          if (hydrated) return hydrated;
+        }
+      }
+    }
+
+    // 5. Upsert new user safely under concurrency
+    const defaultRole: UserRole = forcedRole ?? 'STUDENT';
     const shortCode = params.uid.slice(0, 6).toUpperCase();
     const institutionalId =
-      defaultRole === 'ADMIN' ? `FAC-ADM-${shortCode}` : `CS-2026-${shortCode}`;
+      defaultRole === 'ADMIN'
+        ? `ADM-2026-${shortCode}`
+        : defaultRole === 'TEACHER'
+          ? `FAC-2026-${shortCode}`
+          : schoolSid || `S${String(Math.floor(1000000 + Math.random() * 8999999))}`;
 
     const inserted = await db
       .insert(users)
@@ -163,6 +251,7 @@ export async function syncFirebaseUserToDatabase(params: {
         institutionalId,
         fullName: params.name?.trim() || normalizedEmail.split('@')[0],
         role: defaultRole,
+        canReviewQueue: defaultRole === 'ADMIN' || defaultRole === 'TEACHER',
         avatarUrl: params.picture ?? null,
         isActive: true,
         mfaEnabled: false,
@@ -185,7 +274,7 @@ export async function syncFirebaseUserToDatabase(params: {
           rollNumber: institutionalId,
           grade: 'Grade 11',
           section: 'A',
-          house: 'Orion House',
+          house: null,
           academicFocus: 'General Studies',
           enrollmentYear: 2026,
         })

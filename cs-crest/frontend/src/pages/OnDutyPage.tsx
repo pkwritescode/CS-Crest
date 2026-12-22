@@ -6,6 +6,7 @@ import {
   MapPin,
   Plus,
   Search,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -35,21 +36,50 @@ import {
   TopAccentLine,
 } from '../components/motion/MotionPrimitives.tsx';
 
-type OdTab = 'post_event' | 'active' | 'my_submissions' | 'all';
+type OdTab = 'post_event' | 'active' | 'rejected' | 'my_submissions' | 'all';
 
 const OD_STATUS_TEXT: Record<OdRequestItem['status'], { label: string; color: string }> = {
   PENDING_EVENT: { label: 'Staged — Upcoming Event', color: 'text-[#4A5162]' },
   AWAITING_CONFIRMATION: { label: 'Awaiting Post-Event Confirmation', color: 'text-[#B45309]' },
   CONFIRMED: { label: 'Confirmed & Published', color: 'text-[#0F6E43]' },
-  CANCELLED: { label: 'Cancelled', color: 'text-[#B42318]' },
+  CANCELLED: { label: 'Rejected / Cancelled', color: 'text-[#B42318]' },
+};
+
+const PRINCIPAL_APPROVAL_BADGE: Record<
+  OdRequestItem['principalApprovalStatus'],
+  { label: string; className: string }
+> = {
+  PENDING: {
+    label: 'Awaiting Principal Approval',
+    className: 'bg-[#FFFAEB] text-[#B54708] border-[#FEDF89]',
+  },
+  APPROVED: {
+    label: 'Principal Approved',
+    className: 'bg-[#ECFDF3] text-[#067647] border-[#ABEFC6]',
+  },
+  CHANGES_REQUESTED: {
+    label: 'Changes Suggested',
+    className: 'bg-[#FFF6ED] text-[#C4320A] border-[#FDDCAB]',
+  },
+  REJECTED: {
+    label: 'Principal Rejected',
+    className: 'bg-[#FEF3F2] text-[#B42318] border-[#FECDCA]',
+  },
 };
 
 const OD_TABS: Array<{ id: OdTab; label: string }> = [
   { id: 'post_event', label: 'Post-Event Confirmations' },
   { id: 'active', label: 'Active OD Requests' },
+  { id: 'rejected', label: 'Returned / Rejected' },
   { id: 'my_submissions', label: 'My Submissions' },
   { id: 'all', label: 'All OD Records' },
 ];
+
+function getDaysUntilExpiry(iso: string | null): number | null {
+  if (!iso) return null;
+  const diffMs = new Date(iso).getTime() - Date.now();
+  return Math.max(0, Math.ceil(diffMs / (24 * 60 * 60 * 1000)));
+}
 
 const ROSTER_MODE_TABS: Array<{ id: 'table' | 'csv'; label: string }> = [
   { id: 'table', label: 'Directory Picker' },
@@ -57,13 +87,14 @@ const ROSTER_MODE_TABS: Array<{ id: 'table' | 'csv'; label: string }> = [
 ];
 
 export function OnDutyPage() {
-  const { categories, refreshNotifications } = useAuth();
-  const [activeTab, setActiveTab] = useState<OdTab>('post_event');
+  const { user, categories, refreshNotifications } = useAuth();
+  const [activeTab, setActiveTab] = useState<OdTab>('all');
   const [search, setSearch] = useState('');
   const [ods, setOds] = useState<OdRequestItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
   const [pageBanner, setPageBanner] = useState<string | null>(null);
+  const [deletingOdId, setDeletingOdId] = useState<string | null>(null);
 
   // Per-OD confirmation draft state
   const [checkedByOd, setCheckedByOd] = useState<Record<string, Set<string>>>({});
@@ -94,6 +125,8 @@ export function OnDutyPage() {
   const [escortingTeachers, setEscortingTeachers] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [editingOdId, setEditingOdId] = useState<string | null>(null);
+  const [editingOdCode, setEditingOdCode] = useState<string | null>(null);
 
   useEffect(() => {
     if (!categoryId && categories.length > 0) {
@@ -101,43 +134,106 @@ export function OnDutyPage() {
     }
   }, [categories, categoryId]);
 
-  const loadOds = useCallback(async () => {
-    setLoading(true);
-    setPageError(null);
-    try {
-      const qs = new URLSearchParams();
-      if (activeTab !== 'all') qs.set('tab', activeTab);
-      if (search.trim()) qs.set('search', search.trim());
-      const data = await apiRequest<{ items: OdRequestItem[] }>(
-        `/od-requests?${qs.toString()}`
-      );
-      setOds(data.items);
+  const loadOds = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      const silent = Boolean(opts?.silent);
+      if (!silent) {
+        setLoading(true);
+        setPageError(null);
+      }
+      try {
+        const qs = new URLSearchParams();
+        if (activeTab !== 'all') qs.set('tab', activeTab);
+        if (search.trim()) qs.set('search', search.trim());
+        const data = await apiRequest<{ items: OdRequestItem[] }>(
+          `/od-requests?${qs.toString()}`
+        );
+        setOds(data.items);
 
-      // Initialize attendance checklists for AWAITING_CONFIRMATION ODs
-      setCheckedByOd((prev) => {
-        const next = { ...prev };
-        for (const od of data.items) {
-          if (!next[od.id]) {
-            next[od.id] = new Set(od.roster.map((m) => m.studentId));
+        // Initialize attendance checklists for AWAITING_CONFIRMATION ODs
+        setCheckedByOd((prev) => {
+          const next = { ...prev };
+          for (const od of data.items) {
+            if (!next[od.id]) {
+              next[od.id] = new Set(od.roster.map((m) => m.studentId));
+            }
           }
+          return next;
+        });
+      } catch (err) {
+        if (!silent) {
+          setPageError(err instanceof Error ? err.message : 'Unable to load On-Duty records.');
         }
-        return next;
-      });
-    } catch (err) {
-      setPageError(err instanceof Error ? err.message : 'Unable to load On-Duty records.');
-    } finally {
-      setLoading(false);
-    }
-  }, [activeTab, search]);
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [activeTab, search]
+  );
 
   useEffect(() => {
     loadOds();
   }, [loadOds]);
 
+  // Keep OD statuses live when the Principal acts from email in another tab
+  useEffect(() => {
+    const refreshLive = () => {
+      if (document.visibilityState === 'visible') {
+        void loadOds({ silent: true });
+        void refreshNotifications();
+      }
+    };
+    const interval = window.setInterval(refreshLive, 10_000);
+    window.addEventListener('focus', refreshLive);
+    document.addEventListener('visibilitychange', refreshLive);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshLive);
+      document.removeEventListener('visibilitychange', refreshLive);
+    };
+  }, [loadOds, refreshNotifications]);
+
   const openCreateModal = async () => {
+    setEditingOdId(null);
+    setEditingOdCode(null);
+    setEventTitle('');
+    setVenue('');
+    setOrganizingBody('');
+    setEscortingTeachers('');
+    setSelectedStudentIds(new Set());
+    setCsvText('');
     setCreateOpen(true);
     setCreateError(null);
     setUnmatchedCsv([]);
+    if (students.length === 0) {
+      try {
+        const data = await apiRequest<{ items: DirectoryStudentItem[] }>(
+          '/directory/students'
+        );
+        setStudents(data.items);
+      } catch (err) {
+        console.error('Failed to load students for roster:', err);
+      }
+    }
+  };
+
+  const openReapplyModal = async (od: OdRequestItem) => {
+    setEditingOdId(od.id);
+    setEditingOdCode(od.odCode);
+    setEventTitle(od.eventTitle);
+    setEventType(od.eventType);
+    setCategoryId(od.categoryId);
+    setStartDate(od.startDate);
+    setEndDate(od.endDate);
+    setVenue(od.venue);
+    setOrganizingBody(od.organizingBody);
+    setEscortingTeachers(od.escortingTeachers || '');
+    setSelectedStudentIds(new Set(od.roster.map((m) => m.studentId)));
+    setRosterMode('table');
+    setCsvText('');
+    setUnmatchedCsv([]);
+    setCreateError(null);
+    setCreateOpen(true);
     if (students.length === 0) {
       try {
         const data = await apiRequest<{ items: DirectoryStudentItem[] }>(
@@ -179,38 +275,51 @@ export function OnDutyPage() {
 
     setCreating(true);
     try {
-      const created = await apiRequest<{ odCode: string; status: string; stagedCount: number }>(
-        '/od-requests',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            event_title: eventTitle.trim(),
-            event_type: eventType,
-            category_id: categoryId,
-            start_date: startDate,
-            end_date: endDate,
-            venue: venue.trim(),
-            organizing_body: organizingBody.trim(),
-            escorting_teachers: escortingTeachers.trim() || undefined,
-            student_ids: Array.from(selectedStudentIds),
-          }),
-        }
-      );
+      const isReapply = Boolean(editingOdId);
+      const endpoint = isReapply ? `/od-requests/${editingOdId}/reapply` : '/od-requests';
+      const created = await apiRequest<{
+        odCode: string;
+        status: string;
+        stagedCount: number;
+        emailNotification?: { sent: boolean; recipient: string; reason?: string };
+      }>(endpoint, {
+        method: isReapply ? 'PATCH' : 'POST',
+        body: JSON.stringify({
+          event_title: eventTitle.trim(),
+          event_type: eventType,
+          category_id: categoryId,
+          start_date: startDate,
+          end_date: endDate,
+          venue: venue.trim(),
+          organizing_body: organizingBody.trim(),
+          escorting_teachers: escortingTeachers.trim() || undefined,
+          student_ids: Array.from(selectedStudentIds),
+        }),
+      });
 
       setCreateOpen(false);
+      setEditingOdId(null);
+      setEditingOdCode(null);
       setEventTitle('');
       setVenue('');
       setOrganizingBody('');
       setEscortingTeachers('');
       setSelectedStudentIds(new Set());
       setCsvText('');
+      const emailStatus = created.emailNotification?.sent
+        ? ` Approval email sent to ${created.emailNotification.recipient}.`
+        : created.emailNotification?.recipient
+          ? ` Approval email could not be sent to ${created.emailNotification.recipient} (${created.emailNotification.reason || 'SMTP error'}).`
+          : '';
       setPageBanner(
-        `Created ${created.odCode} with ${created.stagedCount} staged student(s). Nothing is published to portfolios until post-event attendance confirmation.`
+        isReapply
+          ? `Updated & re-applied ${created.odCode} for Principal review.${emailStatus}`
+          : `Created ${created.odCode} with ${created.stagedCount} staged student(s).${emailStatus}`
       );
       setActiveTab(created.status === 'AWAITING_CONFIRMATION' ? 'post_event' : 'active');
       await loadOds();
     } catch (err) {
-      setCreateError(err instanceof Error ? err.message : 'Unable to create OD request.');
+      setCreateError(err instanceof Error ? err.message : 'Unable to save OD request.');
     } finally {
       setCreating(false);
     }
@@ -258,6 +367,35 @@ export function OnDutyPage() {
       setPageError(err instanceof Error ? err.message : 'Unable to confirm OD participation.');
     } finally {
       setConfirmingOdId(null);
+    }
+  };
+
+  const handleDeleteOd = async (od: OdRequestItem) => {
+    const isConfirmed = od.status === 'CONFIRMED';
+    const message = isConfirmed
+      ? `Delete ${od.odCode} (${od.eventTitle})? This will also remove any published portfolio entries linked to it.`
+      : `Delete ${od.odCode} (${od.eventTitle}) permanently?`;
+    if (!window.confirm(message)) return;
+
+    setPageError(null);
+    setPageBanner(null);
+    setDeletingOdId(od.id);
+    try {
+      const qs = isConfirmed ? '?include_entries=true' : '';
+      const res = await apiRequest<{ odCode: string; removedPortfolioEntries: number }>(
+        `/od-requests/${od.id}${qs}`,
+        { method: 'DELETE' }
+      );
+      setPageBanner(
+        res.removedPortfolioEntries > 0
+          ? `Deleted ${res.odCode} and removed ${res.removedPortfolioEntries} linked portfolio entry(ies).`
+          : `Deleted ${res.odCode}.`
+      );
+      await loadOds();
+    } catch (err) {
+      setPageError(err instanceof Error ? err.message : 'Unable to delete OD request.');
+    } finally {
+      setDeletingOdId(null);
     }
   };
 
@@ -387,17 +525,31 @@ export function OnDutyPage() {
             <StaggerContainer className="space-y-5" staggerDelay={0.06}>
               {ods.map((od) => {
                 const st = OD_STATUS_TEXT[od.status];
-                const isActionable = od.status === 'AWAITING_CONFIRMATION';
+                const principalStatus = od.principalApprovalStatus || 'PENDING';
+                const principalBadge = PRINCIPAL_APPROVAL_BADGE[principalStatus];
+                const isPrincipalApproved = principalStatus === 'APPROVED';
+                const isReturnedOrRejected =
+                  principalStatus === 'REJECTED' || principalStatus === 'CHANGES_REQUESTED';
+                const daysLeft = getDaysUntilExpiry(od.principalExpiresAt);
+                const isActionable =
+                  od.status === 'AWAITING_CONFIRMATION' && !isReturnedOrRejected;
                 const checkedSet = checkedByOd[od.id] ?? new Set(od.roster.map((m) => m.studentId));
+                const accentColor =
+                  principalStatus === 'REJECTED' || od.status === 'CANCELLED'
+                    ? 'bg-[#B42318]'
+                    : principalStatus === 'CHANGES_REQUESTED'
+                      ? 'bg-[#D97706]'
+                      : principalStatus === 'APPROVED'
+                        ? 'bg-[#0F6E43]'
+                        : od.slaEscalated
+                          ? 'bg-[#B42318]'
+                          : 'bg-[#2E3FD1]';
 
                 return (
                   <StaggerItem key={od.id}>
-                    <InteractiveBox hoverLift={false} showAccentSweep={!isActionable}>
-                      {isActionable && (
-                        <TopAccentLine
-                          color={od.slaEscalated ? 'bg-[#B42318]' : 'bg-[#2E3FD1]'}
-                          delay={0.06}
-                        />
+                    <InteractiveBox hoverLift={false} showAccentSweep={!isActionable && principalStatus === 'PENDING'}>
+                      {(isActionable || principalStatus !== 'PENDING') && (
+                        <TopAccentLine color={accentColor} delay={0.06} />
                       )}
                       <article className="p-6 space-y-5">
                         {/* Header Metadata */}
@@ -421,6 +573,11 @@ export function OnDutyPage() {
                                 ·
                               </span>
                               <span className={`font-semibold ${st.color}`}>{st.label}</span>
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${principalBadge.className}`}
+                              >
+                                {principalBadge.label}
+                              </span>
                             </div>
 
                             <h2 className="font-display text-xl font-semibold text-[#18191F]">
@@ -443,12 +600,27 @@ export function OnDutyPage() {
                             </div>
                           </div>
 
-                          {od.slaEscalated && od.status === 'AWAITING_CONFIRMATION' && (
-                            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B42318] shrink-0">
-                              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                              Overdue &gt; 48h SLA
-                            </div>
-                          )}
+                          <div className="flex items-center gap-3 shrink-0">
+                            {od.slaEscalated && od.status === 'AWAITING_CONFIRMATION' && (
+                              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B42318]">
+                                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                Overdue &gt; 48h SLA
+                              </div>
+                            )}
+                            {(user?.role === 'ADMIN' || user?.id === od.coordinatorId) && (
+                              <button
+                                type="button"
+                                disabled={deletingOdId === od.id}
+                                onClick={() => handleDeleteOd(od)}
+                                aria-label={`Delete ${od.odCode}`}
+                                title={`Delete ${od.odCode}`}
+                                className="h-8 px-2.5 rounded-lg border border-[#E5E8EE] bg-white hover:border-[#FECDCA] hover:bg-[#FEF3F2] hover:text-[#B42318] text-slate-500 text-xs font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                {deletingOdId === od.id ? 'Deleting...' : 'Delete'}
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         {/* Roster Attendance Checklist (Interactive when AWAITING_CONFIRMATION) */}
@@ -478,9 +650,10 @@ export function OnDutyPage() {
                                       <input
                                         id={`att-${od.id}-${member.studentId}`}
                                         type="checkbox"
+                                        disabled={!isPrincipalApproved}
                                         checked={isChecked}
                                         onChange={() => toggleAttendee(od.id, member.studentId)}
-                                        className="w-4 h-4 rounded-md border-[#CFD5E0] accent-[#2E3FD1] cursor-pointer"
+                                        className="w-4 h-4 rounded-md border-[#CFD5E0] accent-[#2E3FD1] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                       />
                                     )}
                                     <label
@@ -514,6 +687,7 @@ export function OnDutyPage() {
                                           exit={{ opacity: 0, x: -8 }}
                                           transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
                                           type="text"
+                                          disabled={!isPrincipalApproved}
                                           aria-label={`Individual award or distinction for ${member.fullName}`}
                                           value={indivOutcomeByOd[od.id]?.[member.studentId] || ''}
                                           onChange={(e) =>
@@ -568,8 +742,49 @@ export function OnDutyPage() {
                         </div>
 
                         {/* Action Footer for Post-Event Confirmation */}
-                        {isActionable ? (
+                        {isReturnedOrRejected ? (
+                          <div
+                            className={`rounded-xl border p-4 text-xs space-y-2.5 ${
+                              principalStatus === 'CHANGES_REQUESTED'
+                                ? 'border-[#FDDCAB] bg-[#FFF6ED] text-[#93370D]'
+                                : 'border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold">
+                                {principalStatus === 'CHANGES_REQUESTED'
+                                  ? "Principal's Suggested Changes"
+                                  : "Rejected by Principal"}
+                                {od.principalDecidedByEmail ? ` (${od.principalDecidedByEmail})` : ''}
+                              </span>
+                              {daysLeft !== null && (
+                                <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-white/70 border border-current/20">
+                                  Auto-removes in {daysLeft} day{daysLeft === 1 ? '' : 's'}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-sm text-[#18191F]">
+                              {od.principalDecisionNote ||
+                                od.postEventOutcome ||
+                                'No note provided.'}
+                            </p>
+                            <div className="flex justify-end pt-1">
+                              <button
+                                type="button"
+                                onClick={() => openReapplyModal(od)}
+                                className="h-9 px-4 rounded-xl bg-[#18191F] hover:bg-[#2C3040] text-white text-xs font-semibold transition-colors cursor-pointer"
+                              >
+                                Edit &amp; Re-apply
+                              </button>
+                            </div>
+                          </div>
+                        ) : isActionable ? (
                           <div className="border-t border-[#E5E8EE] pt-4 space-y-4">
+                            {!isPrincipalApproved && (
+                              <div className="rounded-xl border border-[#FEDF89] bg-[#FFFAEB] px-3.5 py-2.5 text-xs font-medium text-[#B54708]">
+                                Principal approval is required before participation can be confirmed.
+                              </div>
+                            )}
                             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                               <div className="md:col-span-3">
                                 <label
@@ -582,12 +797,13 @@ export function OnDutyPage() {
                                 <input
                                   id={`outcome-${od.id}`}
                                   type="text"
+                                  disabled={!isPrincipalApproved}
                                   value={outcomeByOd[od.id] || ''}
                                   onChange={(e) =>
                                     setOutcomeByOd((prev) => ({ ...prev, [od.id]: e.target.value }))
                                   }
                                   placeholder="e.g., First Place Overall — Autonomous Navigation Division"
-                                  className="w-full h-10 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
+                                  className="w-full h-10 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F] disabled:bg-slate-50 disabled:text-slate-400"
                                 />
                               </div>
                               <div>
@@ -599,6 +815,7 @@ export function OnDutyPage() {
                                 </label>
                                 <select
                                   id={`level-${od.id}`}
+                                  disabled={!isPrincipalApproved}
                                   value={levelByOd[od.id] || 'INTER_SCHOOL'}
                                   onChange={(e) =>
                                     setLevelByOd((prev) => ({
@@ -606,7 +823,7 @@ export function OnDutyPage() {
                                       [od.id]: e.target.value as AchievementLevel,
                                     }))
                                   }
-                                  className="w-full h-10 px-2.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F]"
+                                  className="w-full h-10 px-2.5 text-sm border border-[#CFD5E0] rounded-xl bg-white text-[#18191F] disabled:bg-slate-50 disabled:text-slate-400"
                                 >
                                   {(Object.keys(ACHIEVEMENT_LEVEL_LABELS) as AchievementLevel[]).map(
                                     (lvl) => (
@@ -621,24 +838,32 @@ export function OnDutyPage() {
 
                             <div className="flex justify-end">
                               <motion.button
-                                whileHover={{ y: -1 }}
-                                whileTap={{ scale: 0.985 }}
+                                whileHover={isPrincipalApproved ? { y: -1 } : undefined}
+                                whileTap={isPrincipalApproved ? { scale: 0.985 } : undefined}
                                 type="button"
-                                disabled={confirmingOdId === od.id}
+                                disabled={!isPrincipalApproved || confirmingOdId === od.id}
                                 onClick={() => handleConfirmOd(od)}
-                                className="h-10 px-5 rounded-xl bg-[#0F6E43] hover:bg-[#0B5634] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
+                                className="h-10 px-5 rounded-xl bg-[#0F6E43] hover:bg-[#0B5634] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-xs"
                               >
                                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                                {confirmingOdId === od.id
-                                  ? 'Publishing Verified Records...'
-                                  : `Confirm Participation & Publish (${checkedSet.size})`}
+                                {!isPrincipalApproved
+                                  ? 'Waiting for Principal Approval'
+                                  : confirmingOdId === od.id
+                                    ? 'Publishing Verified Records...'
+                                    : `Confirm Participation & Publish (${checkedSet.size})`}
                               </motion.button>
                             </div>
                           </div>
                         ) : od.postEventOutcome ? (
-                          <div className="border-t border-[#E5E8EE] pt-3 text-xs text-slate-600">
+                          <div
+                            className={`border-t border-[#E5E8EE] pt-3 text-xs ${
+                              principalStatus === 'APPROVED' ? 'text-[#0F6E43]' : 'text-slate-600'
+                            }`}
+                          >
                             <span className="font-semibold text-[#18191F]">
-                              Confirmed Outcome:{' '}
+                              {principalStatus === 'APPROVED'
+                                ? 'Principal Approval: '
+                                : 'Confirmed Outcome: '}
                             </span>
                             {od.postEventOutcome}
                           </div>
@@ -665,11 +890,14 @@ export function OnDutyPage() {
           <div className="px-6 py-4 bg-[#F8F9FB] border-b border-[#E5E8EE] flex items-center justify-between shrink-0">
             <div>
               <h2 className="font-display text-xl font-semibold text-[#18191F]">
-                Create On-Duty (OD) Request
+                {editingOdId
+                  ? `Edit & Re-apply ${editingOdCode || 'OD Request'}`
+                  : 'Create On-Duty (OD) Request'}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Students are staged for attendance confirmation; overlap conflicts are blocked
-                automatically.
+                {editingOdId
+                  ? 'Submitting sends an updated approval email to the Principal and resets the 30-day removal timer.'
+                  : 'Students are staged for attendance confirmation; overlap conflicts are blocked automatically.'}
               </p>
             </div>
             <button
@@ -683,14 +911,6 @@ export function OnDutyPage() {
           </div>
 
           <form onSubmit={handleCreateOd} className="flex-1 overflow-y-auto p-6 space-y-6">
-            <AnimatedBanner
-              show={Boolean(createError)}
-              role="alert"
-              className="p-3.5 rounded-xl border border-[#B42318]/30 bg-[#FEF3F2] text-sm text-[#B42318]"
-            >
-              {createError}
-            </AnimatedBanner>
-
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
                 <label htmlFor="od-title" className="block text-xs font-medium text-slate-700 mb-1">
@@ -856,7 +1076,7 @@ export function OnDutyPage() {
                         value={rosterSearch}
                         onChange={(e) => setRosterSearch(e.target.value)}
                         placeholder="Search student name or roll no..."
-                        className="flex-1 h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
+                        className="w-full sm:flex-1 h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
                       />
                       <select
                         aria-label="Filter students by grade"
@@ -915,7 +1135,7 @@ export function OnDutyPage() {
                       aria-label="Paste student roll numbers or emails"
                       value={csvText}
                       onChange={(e) => setCsvText(e.target.value)}
-                      placeholder="Paste roll numbers or institutional emails separated by commas or new lines (e.g., CS-2026-0412, CS-2026-0415)"
+                      placeholder="Paste 5-digit roll numbers or erd_s<7digits>@csacademy.in emails separated by commas or new lines (e.g., 11525, erd_s1401728@csacademy.in)"
                       className="w-full p-3 text-xs font-mono border border-[#CFD5E0] rounded-xl text-[#18191F]"
                     />
                     <div className="flex items-center justify-between">
@@ -937,21 +1157,36 @@ export function OnDutyPage() {
               </AnimatePresence>
             </div>
 
-            <div className="border-t border-[#E5E8EE] pt-4 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setCreateOpen(false)}
-                className="h-9 px-4 text-xs font-medium border border-[#CFD5E0] rounded-xl text-[#18191F] hover:bg-[#F8F9FB] transition-colors cursor-pointer"
+            <div className="border-t border-[#E5E8EE] pt-4 space-y-3">
+              <AnimatedBanner
+                show={Boolean(createError)}
+                role="alert"
+                className="p-3.5 rounded-xl border border-[#B42318]/30 bg-[#FEF3F2] text-sm text-[#B42318]"
               >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={creating}
-                className="crest-btn-primary h-9 px-5 text-xs font-medium text-white rounded-xl disabled:opacity-60 cursor-pointer"
-              >
-                {creating ? 'Staging OD Request...' : 'Stage On-Duty Request'}
-              </button>
+                {createError}
+              </AnimatedBanner>
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(false)}
+                  className="h-9 px-4 text-xs font-medium border border-[#CFD5E0] rounded-xl text-[#18191F] hover:bg-[#F8F9FB] transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="crest-btn-primary h-9 px-5 text-xs font-medium text-white rounded-xl disabled:opacity-60 cursor-pointer"
+                >
+                  {creating
+                    ? editingOdId
+                      ? 'Re-applying...'
+                      : 'Staging OD Request...'
+                    : editingOdId
+                      ? 'Save & Re-apply to Principal'
+                      : 'Stage On-Duty Request'}
+                </button>
+              </div>
             </div>
           </form>
         </div>

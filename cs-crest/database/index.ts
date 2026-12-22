@@ -1,28 +1,26 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { createClient } from '@libsql/client';
+import { drizzle } from 'drizzle-orm/libsql';
 import * as schema from './schema.ts';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const defaultDbPath = path.resolve(__dirname, 'cscrest.db');
+const dbUrl = process.env.SQLITE_URL || `file:${defaultDbPath}`;
+
 declare global {
-  var _postgresPool: Pool | undefined;
+  var _libsqlClient: ReturnType<typeof createClient> | undefined;
 }
 
-export const createPool = () => {
-  if (!global._postgresPool) {
-    global._postgresPool = new Pool({
-      host: process.env.SQL_HOST,
-      user: process.env.SQL_USER,
-      password: process.env.SQL_PASSWORD,
-      database: process.env.SQL_DB_NAME,
-      max: 10,
-      connectionTimeoutMillis: 15000,
-    });
-
-    global._postgresPool.on('error', (err) => {
-      console.error('Unexpected error on idle SQL pool client:', err);
-    });
+export const createSqliteClient = () => {
+  if (!global._libsqlClient) {
+    global._libsqlClient = createClient({ url: dbUrl });
+    void global._libsqlClient.execute('PRAGMA foreign_keys = ON;');
   }
-  return global._postgresPool;
+  return global._libsqlClient;
 };
 
-const pool = createPool();
-export const db = drizzle(pool, { schema });
+const client = createSqliteClient();
+export const db = drizzle(client, { schema });

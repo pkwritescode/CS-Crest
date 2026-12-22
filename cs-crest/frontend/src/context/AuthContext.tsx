@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { signInWithPopup, signOut as firebaseSignOut } from 'firebase/auth';
+import { onIdTokenChanged, signInWithPopup, signOut as firebaseSignOut } from 'firebase/auth';
 import { auth, googleAuthProvider } from '../lib/firebase.ts';
 import { apiRequest, setApiToken } from '../services/apiClient.ts';
 import type {
@@ -9,15 +9,6 @@ import type {
   NotificationItem,
   UserRole,
 } from '../types/crest.ts';
-
-export interface SandboxPersona {
-  id: string;
-  fullName: string;
-  email: string;
-  role: UserRole;
-  canReviewQueue?: boolean;
-  institutionalId: string;
-}
 
 export interface FacultyMember {
   id: string;
@@ -32,14 +23,12 @@ interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   authError: string | null;
-  personas: SandboxPersona[];
   academicYears: AcademicYearItem[];
   categories: CategoryItem[];
   faculty: FacultyMember[];
   notifications: NotificationItem[];
   unreadNotifications: number;
   signInWithGoogle: () => Promise<AuthUser | null>;
-  signInAsPersona: (email: string) => Promise<AuthUser | null>;
   signOut: () => Promise<void>;
   refreshNotifications: () => Promise<void>;
   markNotificationRead: (id: string) => Promise<void>;
@@ -58,7 +47,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [personas, setPersonas] = useState<SandboxPersona[]>([]);
   const [academicYears, setAcademicYears] = useState<AcademicYearItem[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [faculty, setFaculty] = useState<FacultyMember[]>([]);
@@ -96,30 +84,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await Promise.all([refreshMeta(), refreshNotifications()]);
   }, [refreshMeta, refreshNotifications]);
 
-  const signInAsPersona = useCallback(
-    async (email: string): Promise<AuthUser | null> => {
-      setAuthError(null);
-      try {
-        const res = await apiRequest<{ accessToken: string; user: AuthUser }>(
-          '/auth/demo-session',
-          {
-            method: 'POST',
-            body: JSON.stringify({ email }),
-          }
-        );
-        setApiToken(res.accessToken);
-        setUser(res.user);
-        await hydrateWorkspace();
-        return res.user;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Unable to sign in.';
-        setAuthError(msg);
-        return null;
-      }
-    },
-    [hydrateWorkspace]
-  );
-
   const signInWithGoogle = useCallback(async (): Promise<AuthUser | null> => {
     setAuthError(null);
     try {
@@ -136,7 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const msg =
         err instanceof Error
           ? err.message
-          : 'Google sign-in could not be completed. You may also preview an institutional role below.';
+          : 'Google sign-in could not be completed. Please try again.';
       setAuthError(msg);
       return null;
     }
@@ -152,7 +116,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await firebaseSignOut(auth);
     } catch {
-      // Ignore Firebase sign-out errors if user was in sandbox session
+      // Ignore Firebase sign-out errors
     }
   }, []);
 
@@ -210,36 +174,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  // Persist and auto-refresh Firebase Auth sessions across reloads
   useEffect(() => {
     let cancelled = false;
-    async function bootstrap() {
+    const unsubscribe = onIdTokenChanged(auth, async (firebaseUser) => {
+      if (cancelled) return;
+      if (!firebaseUser) {
+        setApiToken(null);
+        setUser(null);
+        setLoading(false);
+        return;
+      }
       try {
-        const list = await apiRequest<SandboxPersona[]>('/auth/personas');
+        const idToken = await firebaseUser.getIdToken();
+        setApiToken(idToken);
+        const res = await apiRequest<{ user: AuthUser }>('/auth/session', {
+          method: 'POST',
+        });
         if (!cancelled) {
-          setPersonas(list);
-        }
-
-        // Optional ?autostart=1 support for direct workspace launch
-        const params = new URLSearchParams(window.location.search);
-        if (params.get('autostart') === '1' && list.length > 0) {
-          const requestedRole = (params.get('role') || 'student').toUpperCase();
-          const target =
-            list.find((p) => p.role === requestedRole) || list[0];
-          if (target && !cancelled) {
-            await signInAsPersona(target.email);
-          }
+          setUser(res.user);
+          await hydrateWorkspace();
         }
       } catch (err) {
-        console.error('Failed to bootstrap institutional personas:', err);
+        console.error('Failed to restore Firebase session:', err);
+        if (!cancelled) {
+          setApiToken(null);
+          setUser(null);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
-    }
-    bootstrap();
+    });
+
     return () => {
       cancelled = true;
+      unsubscribe();
     };
-  }, [signInAsPersona]);
+  }, [hydrateWorkspace]);
 
   return (
     <AuthContext.Provider
@@ -247,14 +218,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         loading,
         authError,
-        personas,
         academicYears,
         categories,
         faculty,
         notifications,
         unreadNotifications,
         signInWithGoogle,
-        signInAsPersona,
         signOut,
         refreshNotifications,
         markNotificationRead,

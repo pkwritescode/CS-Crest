@@ -5,4 +5,981 @@ info:
   description: Institutional Student Portfolio, On-Duty (OD), and Faculty Verification API
 servers:
   - url: /api/v1
-paths: {}
+tags:
+  - name: Auth
+    description: Institutional Google SSO, sandbox demo sessions, and user preferences
+  - name: Metadata
+    description: Academic years, categories, routing rules, and faculty directory
+  - name: Portfolios
+    description: Verified student portfolios, PDF transcripts, gallery, and share links
+  - name: Public
+    description: Unauthenticated shareable portfolio endpoints
+  - name: External Achievements
+    description: Student external achievement submissions with evidence upload
+  - name: On-Duty (OD)
+    description: On-Duty lifecycle, Principal email approvals/replies, re-apply, and attendance confirmation
+  - name: Verifications
+    description: Delegated faculty verification queue, signed evidence URLs, decisions, and reassignment
+  - name: Directory
+    description: Faculty and admin student directory search
+  - name: Notifications
+    description: In-app notifications and Gmail IMAP reply synchronization
+  - name: Admin
+    description: Analytics, routing matrix, user management, audit logs, and portfolio revocations
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Either a Firebase ID token or a server-signed institutional session token (`csc.*`).
+  schemas:
+    ApiEnvelope:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+    OdCreatePayload:
+      type: object
+      required:
+        - event_title
+        - event_type
+        - category_id
+        - start_date
+        - end_date
+        - venue
+        - organizing_body
+        - student_ids
+      properties:
+        event_title:
+          type: string
+          minLength: 3
+          example: National Physics Olympiad Semifinals
+        event_type:
+          type: string
+          enum: [EXTERNAL_EXAM, MUN, OLYMPIAD, COMPETITION, SPORTS, OTHER]
+        category_id:
+          type: string
+          format: uuid
+        start_date:
+          type: string
+          format: date
+          example: '2026-12-20'
+        end_date:
+          type: string
+          format: date
+          example: '2026-12-21'
+        venue:
+          type: string
+          example: Central Science Auditorium
+        organizing_body:
+          type: string
+          example: National Physics Society
+        escorting_teachers:
+          type: string
+        student_ids:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            format: uuid
+    OdConfirmPayload:
+      type: object
+      required:
+        - confirmed_student_ids
+        - post_event_outcome
+      properties:
+        confirmed_student_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        post_event_outcome:
+          type: string
+          minLength: 3
+        achievement_level:
+          type: string
+          enum: [INTERNATIONAL, NATIONAL, STATE, REGIONAL, DISTRICT, INTER_SCHOOL]
+        individual_outcomes:
+          type: object
+          additionalProperties:
+            type: string
+
+paths:
+  # ---------- AUTH ----------
+  /auth/session:
+    post:
+      tags: [Auth]
+      summary: Validate session & sync Firebase user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Authenticated user record
+        '401':
+          description: Unauthorized or invalid token
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current user profile
+        '401':
+          description: Unauthorized
+
+  /users/me/preferences:
+    patch:
+      tags: [Auth]
+      summary: Update current user portfolio preferences
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                portfolioTheme:
+                  type: string
+                  example: executive-obsidian
+                portraitUrl:
+                  type: string
+                  nullable: true
+                portfolioBio:
+                  type: string
+                  maxLength: 420
+                  nullable: true
+      responses:
+        '200':
+          description: Updated user profile
+        '400':
+          description: Invalid theme, portrait URL, or bio
+
+  # ---------- METADATA ----------
+  /meta:
+    get:
+      tags: [Metadata]
+      summary: Fetch workspace metadata
+      description: Returns academic years, achievement categories, routing rules, and faculty members.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Metadata bundle
+
+  # ---------- PORTFOLIOS ----------
+  /portfolios/{studentId}:
+    get:
+      tags: [Portfolios]
+      summary: Get student portfolio header & summary
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: studentId
+          in: path
+          required: true
+          description: Student UUID or `me`
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Portfolio header and stats
+        '403':
+          description: Forbidden
+        '404':
+          description: Student not found
+
+  /portfolios/{studentId}/achievements:
+    get:
+      tags: [Portfolios]
+      summary: List verified portfolio achievements
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: studentId
+          in: path
+          required: true
+          description: Student UUID or `me`
+          schema:
+            type: string
+        - name: year
+          in: query
+          schema:
+            type: string
+        - name: category_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: source_type
+          in: query
+          schema:
+            type: string
+            enum: [SCHOOL_OD, EXTERNAL_VERIFIED]
+        - name: level
+          in: query
+          schema:
+            type: string
+            enum: [INTERNATIONAL, NATIONAL, STATE, REGIONAL, DISTRICT, INTER_SCHOOL]
+        - name: sort
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Verified portfolio achievement entries
+
+  /portfolios/{studentId}/export-pdf:
+    get:
+      tags: [Portfolios]
+      summary: Download verified portfolio PDF transcript
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: studentId
+          in: path
+          required: true
+          description: Student UUID or `me`
+          schema:
+            type: string
+      responses:
+        '200':
+          description: PDF binary stream
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+
+  /portfolios/me/share:
+    post:
+      tags: [Portfolios]
+      summary: Enable, disable, or regenerate public portfolio share link (Student only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [enable, disable, regenerate]
+      responses:
+        '200':
+          description: Updated share settings and token
+
+  /portfolios/me/achievements/{entryId}/gallery:
+    patch:
+      tags: [Portfolios]
+      summary: Update achievement photo gallery URLs (Student only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: entryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [galleryUrls]
+              properties:
+                galleryUrls:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Updated gallery URLs
+
+  # ---------- PUBLIC ----------
+  /public/portfolios/{token}:
+    get:
+      tags: [Public]
+      summary: View public shared student portfolio
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Public verified portfolio payload
+        '404':
+          description: Share link invalid or disabled
+
+  # ---------- EXTERNAL ACHIEVEMENTS ----------
+  /achievements/my-submissions:
+    get:
+      tags: [External Achievements]
+      summary: List current student's external submissions (Student / Admin)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: External achievement submissions
+
+  /achievements/external:
+    post:
+      tags: [External Achievements]
+      summary: Submit a new external achievement (Student only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [title, organizing_body, achievement_date, achievement_level, award_position, category_id]
+              properties:
+                title:
+                  type: string
+                organizing_body:
+                  type: string
+                achievement_date:
+                  type: string
+                  format: date
+                achievement_level:
+                  type: string
+                  enum: [INTERNATIONAL, NATIONAL, STATE, REGIONAL, DISTRICT, INTER_SCHOOL]
+                award_position:
+                  type: string
+                category_id:
+                  type: string
+                  format: uuid
+                evidence_external_url:
+                  type: string
+                evidence_file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Submission created and routed to verifier
+
+  /achievements/external/{id}:
+    put:
+      tags: [External Achievements]
+      summary: Resubmit / update an external achievement requiring clarification (Student only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                organizing_body:
+                  type: string
+                achievement_date:
+                  type: string
+                  format: date
+                achievement_level:
+                  type: string
+                  enum: [INTERNATIONAL, NATIONAL, STATE, REGIONAL, DISTRICT, INTER_SCHOOL]
+                award_position:
+                  type: string
+                category_id:
+                  type: string
+                  format: uuid
+                evidence_external_url:
+                  type: string
+                evidence_file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Submission updated
+
+  # ---------- ON-DUTY (OD) ----------
+  /od-requests:
+    get:
+      tags: [On-Duty (OD)]
+      summary: List On-Duty requests (Teacher / Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: tab
+          in: query
+          schema:
+            type: string
+            enum: [all, post_event, active, rejected, my_submissions]
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of OD requests with rosters and Principal approval metadata
+
+    post:
+      tags: [On-Duty (OD)]
+      summary: Create OD request & email Principal for approval (Teacher / Admin)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OdCreatePayload'
+      responses:
+        '201':
+          description: OD created and approval email attempted
+        '409':
+          description: Student schedule overlap conflict
+
+  /od-requests/{id}/email-decision:
+    get:
+      tags: [On-Duty (OD)]
+      summary: Handle Principal email button click (Approve or show Suggest/Reject form)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: HTML confirmation card or note form
+        '401':
+          description: Invalid or expired token
+
+    post:
+      tags: [On-Duty (OD)]
+      summary: Submit Principal suggestion or rejection note from email form
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [token, note]
+              properties:
+                token:
+                  type: string
+                note:
+                  type: string
+                  maxLength: 500
+      responses:
+        '200':
+          description: HTML confirmation card
+
+  /od-requests/{id}/reapply:
+    patch:
+      tags: [On-Duty (OD)]
+      summary: Edit & re-apply a returned/rejected OD request (Teacher / Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OdCreatePayload'
+      responses:
+        '200':
+          description: OD updated, 30-day timer reset, and Principal re-emailed
+        '409':
+          description: Schedule conflict or status not eligible for re-apply
+
+  /od-requests/{id}:
+    delete:
+      tags: [On-Duty (OD)]
+      summary: Manually delete an OD request (Coordinator / Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: include_entries
+          in: query
+          description: Set to `true` to also delete linked published portfolio entries.
+          schema:
+            type: string
+            enum: ['true', 'false']
+      responses:
+        '200':
+          description: OD deleted
+        '403':
+          description: Only coordinator or Admin may delete
+        '409':
+          description: Has published portfolio entries without `include_entries=true`
+
+  /od-requests/{id}/confirm:
+    post:
+      tags: [On-Duty (OD)]
+      summary: Confirm post-event OD attendance & publish entries (requires Principal approval)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OdConfirmPayload'
+      responses:
+        '200':
+          description: OD confirmed and portfolio entries published
+        '403':
+          description: Principal approval required or self-verification forbidden
+
+  # ---------- VERIFICATIONS ----------
+  /verifications/queue:
+    get:
+      tags: [Verifications]
+      summary: List pending external achievement verifications (Reviewer / Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: category_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [oldest_first, newest_first]
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum: [assigned, all]
+      responses:
+        '200':
+          description: Pending verification queue items
+
+  /verifications/{id}/evidence-url:
+    get:
+      tags: [Verifications]
+      summary: Generate short-lived signed URL for uploaded evidence file
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Signed evidence URL
+
+  /evidence/file/{token}:
+    get:
+      tags: [Verifications]
+      summary: Download evidence file via signed token
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Evidence file stream
+        '403':
+          description: Signed link invalid or expired
+
+  /verifications/{id}/decision:
+    post:
+      tags: [Verifications]
+      summary: Approve, request clarification, or reject a submission (Reviewer / Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [APPROVE, CLARIFY, REJECT]
+                remarks:
+                  type: string
+      responses:
+        '200':
+          description: Decision recorded
+
+  /verifications/{id}/reassign:
+    patch:
+      tags: [Verifications]
+      summary: Reassign a pending submission to a different category (Reviewer / Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [new_category_id]
+              properties:
+                new_category_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Submission reassigned
+
+  # ---------- DIRECTORY ----------
+  /directory/students:
+    get:
+      tags: [Directory]
+      summary: Search active students (Teacher / Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: grade
+          in: query
+          schema:
+            type: string
+        - name: section
+          in: query
+          schema:
+            type: string
+        - name: house
+          in: query
+          schema:
+            type: string
+        - name: academic_year_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Matching students with verified entry counts
+
+  # ---------- NOTIFICATIONS ----------
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Fetch current user's notifications
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Notifications and unread count
+
+  /notifications/sync-replies:
+    post:
+      tags: [Notifications]
+      summary: Force Gmail IMAP sync for Principal email replies
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Sync summary (`checked`, `imported`)
+
+  /notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark a notification as read
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Marked as read
+
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark all notifications as read
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: All notifications marked read
+
+  # ---------- ADMIN ----------
+  /admin/analytics:
+    get:
+      tags: [Admin]
+      summary: Get institutional analytics overview (Admin only)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Analytics payload
+
+  /admin/routing:
+    get:
+      tags: [Admin]
+      summary: List category verifier routing matrix (Admin only)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Routing matrix rows
+
+  /admin/categories/{id}/routing:
+    put:
+      tags: [Admin]
+      summary: Update verifier routing for a category (Admin only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [primary_verifier_id, department_label]
+              properties:
+                primary_verifier_id:
+                  type: string
+                  format: uuid
+                backup_verifier_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                department_label:
+                  type: string
+                  minLength: 2
+      responses:
+        '200':
+          description: Routing updated
+
+  /admin/users:
+    get:
+      tags: [Admin]
+      summary: List all user accounts (Admin only)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: User accounts
+
+  /admin/users/{id}/review-access:
+    patch:
+      tags: [Admin]
+      summary: Toggle verification queue access for a faculty user (Admin only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [canReviewQueue]
+              properties:
+                canReviewQueue:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated review access flag
+
+  /admin/users/bulk-import:
+    post:
+      tags: [Admin]
+      summary: Bulk import users (Admin only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [records]
+              properties:
+                records:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [institutional_id, email, full_name, role]
+                    properties:
+                      institutional_id:
+                        type: string
+                      email:
+                        type: string
+                        format: email
+                      full_name:
+                        type: string
+                      role:
+                        type: string
+                        enum: [STUDENT, TEACHER, ADMIN]
+                      can_review_queue:
+                        type: boolean
+                      grade:
+                        type: string
+                      section:
+                        type: string
+                      house:
+                        type: string
+                      academic_focus:
+                        type: string
+      responses:
+        '200':
+          description: Import summary
+
+  /admin/audit-logs:
+    get:
+      tags: [Admin]
+      summary: List immutable audit logs (Admin only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 10
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: Audit log entries
+
+  /admin/portfolio-entries:
+    get:
+      tags: [Admin]
+      summary: List all published portfolio entries (Admin only)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Portfolio entries
+
+  /admin/portfolios/{entryId}/revoke:
+    post:
+      tags: [Admin]
+      summary: Revoke a published portfolio entry (Admin only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: entryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 10
+      responses:
+        '200':
+          description: Entry revoked

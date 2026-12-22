@@ -211,12 +211,6 @@ export function PublicPortfolioPage() {
                   <span>
                     {header.grade} {header.section}
                   </span>
-                  {header.house && (
-                    <>
-                      <span className="opacity-35">·</span>
-                      <span className={c.bodyFont}>{header.house}</span>
-                    </>
-                  )}
                 </div>
 
                 <h1

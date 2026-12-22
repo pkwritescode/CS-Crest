@@ -1,11 +1,14 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckCircle2,
+  Download,
   FileWarning,
   Save,
   ShieldAlert,
   Upload,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -70,9 +73,111 @@ interface AdminPortfolioEntryRow {
   verificationTimestamp: string;
 }
 
+function parseCsvLine(line: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+function parseBulkCsvRecords(raw: string): Array<{
+  institutional_id: string;
+  email: string;
+  full_name: string;
+  role: 'STUDENT' | 'TEACHER' | 'ADMIN';
+  can_review_queue?: boolean;
+  grade?: string;
+  section?: string;
+  house?: string;
+  academic_focus?: string;
+}> {
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const records: Array<{
+    institutional_id: string;
+    email: string;
+    full_name: string;
+    role: 'STUDENT' | 'TEACHER' | 'ADMIN';
+    can_review_queue?: boolean;
+    grade?: string;
+    section?: string;
+    house?: string;
+    academic_focus?: string;
+  }> = [];
+
+  for (const line of lines) {
+    const cols = parseCsvLine(line);
+    if (cols[0]?.toLowerCase() === 'institutional_id') continue;
+    if (cols.length < 4) continue;
+    const roleRaw = cols[3].toUpperCase();
+    const role: 'STUDENT' | 'TEACHER' | 'ADMIN' =
+      roleRaw === 'TEACHER' || roleRaw === 'FACULTY'
+        ? 'TEACHER'
+        : roleRaw === 'ADMIN'
+          ? 'ADMIN'
+          : 'STUDENT';
+
+    const rec: (typeof records)[number] = {
+      institutional_id: cols[0],
+      email: cols[1],
+      full_name: cols[2],
+      role,
+    };
+    if (role === 'STUDENT') {
+      rec.grade = cols[4] || 'Grade 11';
+      rec.section = cols[5] || 'A';
+      // Support both 7-col (no house) and legacy 8-col CSV formats
+      if (cols.length >= 8) {
+        rec.academic_focus = cols[7] || 'General Studies';
+      } else {
+        rec.academic_focus = cols[6] || 'General Studies';
+      }
+    } else if (role === 'TEACHER' && cols[4]) {
+      rec.can_review_queue = ['true', 'yes', '1', 'verifier'].includes(cols[4].toLowerCase());
+    }
+    records.push(rec);
+  }
+  return records;
+}
+
+const CSV_TEMPLATE = [
+  'institutional_id,email,full_name,role,grade,section,academic_focus',
+  '11525,erd_s1401728@csacademy.in,Pranav Keerti J G,STUDENT,Grade 11,E,"Group II A | Eng, CS, Phy, Che, Math"',
+  'FAC-XII-A-CT,kannan@csacademy.in,Mr. Kannan,TEACHER,true',
+].join('\n');
+
 export function AdminPage() {
   const { faculty, refreshMeta } = useAuth();
-  const [activeTab, setActiveTab] = useState<AdminTab>('analytics');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab');
+  const validTab: AdminTab =
+    initialTab === 'routing' ||
+    initialTab === 'users' ||
+    initialTab === 'revocation' ||
+    initialTab === 'audit'
+      ? initialTab
+      : 'analytics';
+  const [activeTab, setActiveTab] = useState<AdminTab>(validTab);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(
     null
   );
@@ -91,11 +196,22 @@ export function AdminPage() {
   >({});
   const [savingCategoryId, setSavingCategoryId] = useState<string | null>(null);
 
-  // Users & CSV Import
+  // Users, Single Add & CSV Import
   const [adminUsers, setAdminUsers] = useState<AdminUserRow[]>([]);
   const [csvBulkText, setCsvBulkText] = useState('');
   const [importingCsv, setImportingCsv] = useState(false);
   const [togglingQueueId, setTogglingQueueId] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [newRole, setNewRole] = useState<'STUDENT' | 'TEACHER' | 'ADMIN'>('STUDENT');
+  const [newFullName, setNewFullName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newInstitutionalId, setNewInstitutionalId] = useState('');
+  const [newGrade, setNewGrade] = useState('Grade 11');
+  const [newSection, setNewSection] = useState('A');
+  const [newFocus, setNewFocus] = useState('');
+  const [newCanReviewQueue, setNewCanReviewQueue] = useState(false);
+  const [addingUser, setAddingUser] = useState(false);
 
   // Portfolio Entries & Revocation
   const [publishedEntries, setPublishedEntries] = useState<AdminPortfolioEntryRow[]>([]);
@@ -215,7 +331,7 @@ export function AdminPage() {
       const nextValue = !target.canReviewQueue;
       await apiRequest(`/admin/users/${target.id}/review-access`, {
         method: 'PATCH',
-        body: JSON.stringify({ can_review_queue: nextValue }),
+        body: JSON.stringify({ canReviewQueue: nextValue }),
       });
       setAdminUsers((prev) =>
         prev.map((u) => (u.id === target.id ? { ...u, canReviewQueue: nextValue } : u))
@@ -237,35 +353,109 @@ export function AdminPage() {
     }
   };
 
+  const handleAddSingleUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    const fullName = newFullName.trim();
+    const email = newEmail.trim().toLowerCase();
+    const institutionalId = newInstitutionalId.trim();
+
+    if (fullName.length < 2 || !email || institutionalId.length < 2) {
+      setFeedback({
+        type: 'error',
+        text: 'Please provide full name, valid email, and institutional ID.',
+      });
+      return;
+    }
+
+    const record: Record<string, unknown> = {
+      institutional_id: institutionalId,
+      email,
+      full_name: fullName,
+      role: newRole,
+    };
+    if (newRole === 'STUDENT') {
+      if (!/^\d{5}$/.test(institutionalId)) {
+        setFeedback({
+          type: 'error',
+          text: 'Student roll number must be exactly 5 digits (e.g., 11525).',
+        });
+        return;
+      }
+      record.grade = newGrade.trim() || 'Grade 11';
+      record.section = newSection.trim() || 'A';
+      record.academic_focus = newFocus.trim() || 'General Studies';
+    } else if (newRole === 'TEACHER') {
+      record.can_review_queue = newCanReviewQueue;
+    }
+
+    setAddingUser(true);
+    try {
+      await apiRequest<{ importedCount: number }>('/admin/users/bulk-import', {
+        method: 'POST',
+        body: JSON.stringify({ records: [record] }),
+      });
+      setNewFullName('');
+      setNewEmail('');
+      setNewInstitutionalId('');
+      setNewFocus('');
+      setNewCanReviewQueue(false);
+      setFeedback({
+        type: 'success',
+        text: `Added ${newRole === 'TEACHER' ? 'teacher' : newRole === 'ADMIN' ? 'admin' : 'student'} ${fullName} (${institutionalId}).`,
+      });
+      await Promise.all([loadUsers(), loadAnalytics(), refreshMeta()]);
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Unable to add user.',
+      });
+    } finally {
+      setAddingUser(false);
+    }
+  };
+
+  const handleCsvFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const content = await file.text();
+      setCsvBulkText(content);
+      const parsedCount = parseBulkCsvRecords(content).length;
+      setFeedback({
+        type: parsedCount > 0 ? 'success' : 'error',
+        text:
+          parsedCount > 0
+            ? `Loaded ${parsedCount} record(s) from ${file.name}. Review below and click Import Institutional Users.`
+            : `No valid rows found in ${file.name}. Expected: institutional_id,email,full_name,role,...`,
+      });
+    } catch {
+      setFeedback({ type: 'error', text: 'Unable to read the selected CSV file.' });
+    }
+  };
+
+  const handleDownloadCsvTemplate = () => {
+    const blob = new Blob([CSV_TEMPLATE], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'cs-crest-users-template.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const handleBulkImport = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
-    const lines = csvBulkText
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean);
-
-    const records: Array<Record<string, string>> = [];
-    for (const line of lines) {
-      const cols = line.split(',').map((c) => c.trim());
-      if (cols[0]?.toLowerCase() === 'institutional_id') continue;
-      if (cols.length < 4) continue;
-      records.push({
-        institutional_id: cols[0],
-        email: cols[1],
-        full_name: cols[2],
-        role: cols[3].toUpperCase(),
-        grade: cols[4] || 'Grade 11',
-        section: cols[5] || 'A',
-        house: cols[6] || 'Orion House',
-        academic_focus: cols[7] || 'General Studies',
-      });
-    }
+    const records = parseBulkCsvRecords(csvBulkText);
 
     if (records.length === 0) {
       setFeedback({
         type: 'error',
-        text: 'Provide at least one CSV row: institutional_id,email,full_name,role,grade,section,house,academic_focus',
+        text: 'Provide at least one CSV row: institutional_id,email,full_name,role,grade,section,academic_focus',
       });
       return;
     }
@@ -281,7 +471,7 @@ export function AdminPage() {
         type: 'success',
         text: `Successfully onboarded or updated ${res.importedCount} institutional user(s).`,
       });
-      await Promise.all([loadUsers(), loadAnalytics()]);
+      await Promise.all([loadUsers(), loadAnalytics(), refreshMeta()]);
     } catch (err) {
       setFeedback({
         type: 'error',
@@ -333,14 +523,50 @@ export function AdminPage() {
   return (
     <div className="space-y-6">
       <RevealBlock direction="up" distance={14}>
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#18191F] tracking-tight">
-            Institutional Governance Console
-          </h1>
-          <p className="text-sm text-[#4A5162] mt-1">
-            Configure deterministic category routing, monitor 48-hour OD SLA compliance, onboard
-            users, and audit permanent registry transitions.
-          </p>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".csv,text/csv"
+          className="hidden"
+          onChange={handleCsvFileUpload}
+        />
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#18191F] tracking-tight">
+              Institutional Governance Console
+            </h1>
+            <p className="text-sm text-[#4A5162] mt-1">
+              Configure deterministic category routing, monitor 48-hour OD SLA compliance, onboard
+              users, and audit permanent registry transitions.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('users');
+                setSearchParams({ tab: 'users' });
+                setFeedback(null);
+              }}
+              className="crest-btn-primary h-10 px-4 rounded-xl text-white text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+            >
+              <UserPlus className="w-4 h-4" aria-hidden="true" />
+              Add Teacher / Student
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('users');
+                setSearchParams({ tab: 'users' });
+                setFeedback(null);
+                fileInputRef.current?.click();
+              }}
+              className="h-10 px-4 rounded-xl border border-[#CFD5E0] bg-white hover:bg-[#F8F9FB] text-[#18191F] text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer"
+            >
+              <Upload className="w-4 h-4 text-[#2E3FD1]" aria-hidden="true" />
+              Mass Import CSV
+            </button>
+          </div>
         </div>
       </RevealBlock>
 
@@ -351,6 +577,7 @@ export function AdminPage() {
           activeTab={activeTab}
           onChange={(tab) => {
             setActiveTab(tab);
+            setSearchParams(tab === 'analytics' ? {} : { tab });
             setFeedback(null);
           }}
           layoutId="admin-active-tab"
@@ -725,19 +952,197 @@ export function AdminPage() {
         {/* TAB 3: USER ONBOARDING */}
         {activeTab === 'users' && (
           <PageTransition key="tab-users" className="space-y-6">
+            {/* Add Single Teacher / Student / Admin */}
             <section className="crest-box overflow-hidden">
               <TopAccentLine delay={0.04} />
+              <form onSubmit={handleAddSingleUser} className="p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-lg font-semibold text-[#18191F]">
+                      Add Teacher, Student, or Admin
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Pre-onboard an individual account so they can sign in with Google SSO immediately.
+                    </p>
+                  </div>
+                  <div className="inline-flex p-1 rounded-xl bg-[#F1F4FA] border border-[#E5E8EE] gap-1">
+                    {(
+                      [
+                        { id: 'STUDENT', label: 'Student' },
+                        { id: 'TEACHER', label: 'Teacher' },
+                        { id: 'ADMIN', label: 'Admin' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setNewRole(opt.id)}
+                        className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                          newRole === opt.id
+                            ? 'bg-white text-[#18191F] shadow-xs'
+                            : 'text-slate-600 hover:text-[#18191F]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label htmlFor="add-fullname" className="block text-xs font-medium text-slate-700 mb-1">
+                      Full Name <span className="text-[#B42318]">*</span>
+                    </label>
+                    <input
+                      id="add-fullname"
+                      type="text"
+                      required
+                      value={newFullName}
+                      onChange={(e) => setNewFullName(e.target.value)}
+                      placeholder={newRole === 'STUDENT' ? 'e.g., Neha Verma' : 'e.g., Dr. Anita Rao'}
+                      className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="add-email" className="block text-xs font-medium text-slate-700 mb-1">
+                      Institutional Email <span className="text-[#B42318]">*</span>
+                    </label>
+                    <input
+                      id="add-email"
+                      type="email"
+                      required
+                      value={newEmail}
+                      onChange={(e) => setNewEmail(e.target.value)}
+                      placeholder={
+                        newRole === 'STUDENT'
+                          ? 'erd_s1401728@csacademy.in'
+                          : 'anita.rao@csacademy.in'
+                      }
+                      className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="add-inst-id" className="block text-xs font-medium text-slate-700 mb-1">
+                      {newRole === 'STUDENT' ? 'Roll Number (5 digits)' : 'Faculty ID'}{' '}
+                      <span className="text-[#B42318]">*</span>
+                    </label>
+                    <input
+                      id="add-inst-id"
+                      type="text"
+                      required
+                      value={newInstitutionalId}
+                      onChange={(e) => setNewInstitutionalId(e.target.value)}
+                      placeholder={newRole === 'STUDENT' ? '11525' : 'FAC-XII-A-CT'}
+                      className="w-full h-9 px-3 text-sm font-mono border border-[#CFD5E0] rounded-xl text-[#18191F]"
+                    />
+                  </div>
+                </div>
+
+                {newRole === 'STUDENT' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label htmlFor="add-grade" className="block text-xs font-medium text-slate-700 mb-1">
+                        Grade
+                      </label>
+                      <input
+                        id="add-grade"
+                        type="text"
+                        value={newGrade}
+                        onChange={(e) => setNewGrade(e.target.value)}
+                        placeholder="Grade 11"
+                        className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="add-section" className="block text-xs font-medium text-slate-700 mb-1">
+                        Section
+                      </label>
+                      <input
+                        id="add-section"
+                        type="text"
+                        value={newSection}
+                        onChange={(e) => setNewSection(e.target.value)}
+                        placeholder="A"
+                        className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="add-focus" className="block text-xs font-medium text-slate-700 mb-1">
+                        Group / Subjects
+                      </label>
+                      <input
+                        id="add-focus"
+                        type="text"
+                        value={newFocus}
+                        onChange={(e) => setNewFocus(e.target.value)}
+                        placeholder="e.g., Group II A | Eng, CS, Phy, Che, Math"
+                        className="w-full h-9 px-3 text-sm border border-[#CFD5E0] rounded-xl text-[#18191F]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {newRole === 'TEACHER' && (
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newCanReviewQueue}
+                      onChange={(e) => setNewCanReviewQueue(e.target.checked)}
+                      className="w-4 h-4 rounded-md border-[#CFD5E0] accent-[#2E3FD1]"
+                    />
+                    <span>Grant Verification Queue access (designated reviewer)</span>
+                  </label>
+                )}
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={addingUser}
+                    className="crest-btn-primary h-9 px-4 rounded-xl text-white text-xs font-medium inline-flex items-center gap-2 disabled:opacity-60 cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    {addingUser
+                      ? 'Adding...'
+                      : `Add ${newRole === 'TEACHER' ? 'Teacher' : newRole === 'ADMIN' ? 'Admin' : 'Student'}`}
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            {/* CSV Mass Import */}
+            <section className="crest-box overflow-hidden">
               <div className="p-6 space-y-4">
-                <div>
-                  <h2 className="font-display text-lg font-semibold text-[#18191F]">
-                    CSV Bulk User Onboarding
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Paste comma-separated records:{' '}
-                    <code className="font-mono text-[#18191F]">
-                      institutional_id,email,full_name,role,grade,section,house,academic_focus
-                    </code>
-                  </p>
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-lg font-semibold text-[#18191F]">
+                      CSV Bulk User Onboarding
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Upload a <code className="font-mono text-[#18191F]">.csv</code> file or paste rows:{' '}
+                      <code className="font-mono text-[#18191F]">
+                        institutional_id,email,full_name,role,grade,section,academic_focus
+                      </code>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleDownloadCsvTemplate}
+                      className="h-8 px-3 rounded-lg border border-[#CFD5E0] bg-white hover:bg-[#F8F9FB] text-xs font-medium text-[#18191F] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                      Template
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="h-8 px-3 rounded-lg border border-[#2E3FD1]/40 bg-[#EEF2FF] hover:bg-[#E0E7FF] text-xs font-medium text-[#2E3FD1] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                      Upload CSV File
+                    </button>
+                  </div>
                 </div>
                 <form onSubmit={handleBulkImport} className="space-y-3">
                   <textarea
@@ -745,10 +1150,17 @@ export function AdminPage() {
                     aria-label="CSV user records to import"
                     value={csvBulkText}
                     onChange={(e) => setCsvBulkText(e.target.value)}
-                    placeholder="CS-2026-0610,neha.verma@cscrest.institutional.edu,Neha Verma,STUDENT,Grade 11,B,Vega House,Environmental Engineering"
+                    placeholder={
+                      '11525,erd_s1401728@csacademy.in,Pranav Keerti J G,STUDENT,Grade 11,E,"Group II A | Eng, CS, Phy, Che, Math"\nFAC-XII-A-CT,kannan@csacademy.in,Mr. Kannan,TEACHER,true'
+                    }
                     className="w-full p-3 text-xs font-mono border border-[#CFD5E0] rounded-xl text-[#18191F]"
                   />
-                  <div className="flex justify-end">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs text-slate-500">
+                      {csvBulkText.trim()
+                        ? `${parseBulkCsvRecords(csvBulkText).length} valid row(s) detected`
+                        : 'For TEACHER rows, column 5 is optional queue access (true/false).'}
+                    </span>
                     <button
                       type="submit"
                       disabled={importingCsv}
